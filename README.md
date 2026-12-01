@@ -1,23 +1,51 @@
-# Template for solving Advent of Code puzzles in Rust with RustRover
+# Advent of Code 2026 in Rust
 
-Read the [blog post](https://blog.jetbrains.com/rust/2024/11/29/advent-of-code-in-rust-for-the-rest-of-us/) that explains the structure and rationale behind this template.
+Solutions for [Advent of Code 2026](https://adventofcode.com/2026) in Rust (2024 edition), based on the [JetBrains RustRover AoC template](https://blog.jetbrains.com/rust/2024/11/29/advent-of-code-in-rust-for-the-rest-of-us/).
 
-## Usage
+## Prerequisites
 
-1. Create a new project from the template repository:
-   - Using GitHub’s templating feature: Simply click the Use this template [button](https://github.com/new?template_name=advent-of-code-rust-template&template_owner=bravit) on the repository page, create a new repository, and then open it in [RustRover](https://www.jetbrains.com/rust/) by selecting *File | New | Project From Version Control…*.
-   -  Adding the template to RustRover: You can integrate the template directly into RustRover and use the regular New Project wizard.
+- [Rust](https://www.rust-lang.org/) toolchain
+- [just](https://just.systems/) command runner
+- `AOC_SESSION` environment variable set to your Advent of Code session cookie (required for downloading puzzle inputs)
 
-2. Whenever you're ready to start solving a new day's puzzle:
-   - Open the `bin` folder, copy and paste the `NN.rs` file into it, and give it the corresponding name (`01.rs`, `02.rs`, etc.).
-   - In the `input` folder, create and fill the input data file (`01.txt`, `02.txt`, etc.).
-   - Fill in the `DAY` constant in the freshly created file.
-   - Run the current day's solution to check if it compiles (you can use the gutter icon next to the `main` function).
-   - Fill in `<TEST-INPUT>`.
-   - Write the expected answer for the test data in the `assert_eq` statement in *Part 1*.
-   - Now you're ready to write your solution in the `part1` function (inside `main`).
-   - Use `Shift+F10` (Win/Linux) or `Ctrl-R` (macOS) to re-run the same program.
+## Workflow
 
-3. When you're done with the first part of the puzzle, use folding to hide *Part 1*.
+Run `just` to list all available recipes.
 
-4. Uncomment *Part 2*, fill in the test data assertion, and start solving it.
+1. **Initialize a new day:**
+   ```sh
+   just init-day 1
+   ```
+   This downloads `input/01.txt`, creates `src/bin/01.rs` from `src/bin/NN.rs` with `DAY` set to `"01"`, and opens the puzzle in your browser.
+
+2. **Solve Part 1:**
+   - Paste the example input into `TEST` and set the expected answer in `test_part1` inside `src/bin/01.rs`.
+   - Implement `part1` and run the sample test:
+     ```sh
+     just test 1
+     ```
+   - Run against your puzzle input (in release mode):
+     ```sh
+     just run 1
+     ```
+
+3. **Solve Part 2:**
+   - Uncomment `part2`, the Part 2 block in `main()`, and `test_part2`.
+   - Update `test_part2` with the example's expected answer, implement `part2`, and verify with `just test 1` and `just run 1`.
+
+## Useful Commands
+
+- `just test` — run all tests (`just test <day>` for a single day)
+- `just run <day>` — run a day's binary in `--release` mode
+- `just get-input <day>` — download `input/XX.txt` only
+- `just open-day <day>` — open the puzzle page in the browser
+- `just format` — run `cargo fmt`
+- `just check` — run `cargo clippy --all-targets`
+
+## Project Layout
+
+- `src/bin/NN.rs` — template used by `scripts/init-day.sh`
+- `src/bin/XX.rs` — daily solutions and unit tests
+- `src/lib.rs` — shared helpers across days
+- `input/XX.txt` — puzzle inputs (gitignored)
+- `puzzles/` — optional local puzzle descriptions (gitignored)
