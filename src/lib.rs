@@ -1,5 +1,5 @@
 pub fn start_day(day: &str) {
-    println!("Advent of Code 2025 - Day {:0>2}", day);
+    println!("Advent of Code 2026 - Day {:0>2}", day);
 }
 
 // Additional common functions

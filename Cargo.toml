@@ -1,13 +1,13 @@
 [package]
-name = "adv-code-2025"
+name = "adv-code-2026"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 
 [dependencies]
-anyhow = "1.0.100"
-code-timing-macros = { version = "0.0.6", features = ["release"] }
-const_format = "0.2.35"
+anyhow = "1.0.105"
+code-timing-macros = { version = "0.1.0", features = ["release"] }
+const_format = "0.2.37"
 
 # Additional recommended dependencies
-itertools = "0.14.0"
-regex = "1.12.2"
+itertools = "0.15.0"
+regex = "1.13.2"
