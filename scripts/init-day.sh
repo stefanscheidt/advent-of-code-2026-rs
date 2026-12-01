@@ -14,5 +14,5 @@ if [[ -e "$DEST" ]]; then
   exit 0
 fi
 
-sed "s/const DAY: &str = \"NN\";/const DAY: &str = \"$DAY\";/" src/bin/NN.rs > "$DEST"
+sed 's/const DAY: &str = "NN";/const DAY: \&str = "'"$DAY"'";/' src/bin/NN.rs > "$DEST"
 echo "Created $DEST"
