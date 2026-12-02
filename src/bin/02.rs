@@ -66,6 +66,7 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use adv_code_2026::with_input;
     use rstest::rstest;
 
     #[rstest]
@@ -80,12 +81,10 @@ mod tests {
 
     #[test]
     fn test_part1_with_input() -> Result<()> {
-        if !std::path::Path::new(INPUT_FILE).exists() {
-            return Ok(());
-        }
-        let input_file = BufReader::new(File::open(INPUT_FILE)?);
-        assert_eq!(3315, part1(input_file)?);
-        Ok(())
+        with_input(INPUT_FILE, |reader| {
+            assert_eq!(3315, part1(reader)?);
+            Ok(())
+        })
     }
 
     #[rstest]
@@ -100,11 +99,9 @@ mod tests {
 
     #[test]
     fn test_part2_with_input() -> Result<()> {
-        if !std::path::Path::new(INPUT_FILE).exists() {
-            return Ok(());
-        }
-        let input_file = BufReader::new(File::open(INPUT_FILE)?);
-        assert_eq!(5407, part2(input_file)?);
-        Ok(())
+        with_input(INPUT_FILE, |reader| {
+            assert_eq!(5407, part2(reader)?);
+            Ok(())
+        })
     }
 }

@@ -67,6 +67,7 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use adv_code_2026::with_input;
 
     const TEST: &str = "\
 57
@@ -100,12 +101,10 @@ mod tests {
 
     #[test]
     fn test_part1_with_input() -> Result<()> {
-        if !std::path::Path::new(INPUT_FILE).exists() {
-            return Ok(());
-        }
-        let input_file = BufReader::new(File::open(INPUT_FILE)?);
-        assert_eq!(126_865_256, part1(input_file)?);
-        Ok(())
+        with_input(INPUT_FILE, |reader| {
+            assert_eq!(126_865_256, part1(reader)?);
+            Ok(())
+        })
     }
 
     #[test]
@@ -116,11 +115,9 @@ mod tests {
 
     #[test]
     fn test_part2_with_input() -> Result<()> {
-        if !std::path::Path::new(INPUT_FILE).exists() {
-            return Ok(());
-        }
-        let input_file = BufReader::new(File::open(INPUT_FILE)?);
-        assert_eq!(22_929_900, part2(input_file)?);
-        Ok(())
+        with_input(INPUT_FILE, |reader| {
+            assert_eq!(22_929_900, part2(reader)?);
+            Ok(())
+        })
     }
 }
