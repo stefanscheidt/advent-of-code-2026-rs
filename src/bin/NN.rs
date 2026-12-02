@@ -47,6 +47,7 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // use adv_code_2026::with_input;
 
     const TEST: &str = "\
 <TEST-INPUT>
@@ -60,9 +61,25 @@ mod tests {
     }
 
     // #[test]
+    // fn test_part1_with_input() -> Result<()> {
+    //     with_input(INPUT_FILE, |reader| {
+    //         assert_eq!(0, part1(reader)?);
+    //         Ok(())
+    //     })
+    // }
+
+    // #[test]
     // fn test_part2() -> Result<()> {
     //     // TODO: Set the expected answer for the test input
     //     assert_eq!(0, part2(BufReader::new(TEST.as_bytes()))?);
     //     Ok(())
+    // }
+
+    // #[test]
+    // fn test_part2_with_input() -> Result<()> {
+    //     with_input(INPUT_FILE, |reader| {
+    //         assert_eq!(0, part2(reader)?);
+    //         Ok(())
+    //     })
     // }
 }
