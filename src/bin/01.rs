@@ -1,5 +1,5 @@
-use adv_code_2026::*;
-use anyhow::*;
+use adv_code_2026::start_day;
+use anyhow::{Result, ensure};
 use code_timing_macros::time_snippet;
 use const_format::concatcp;
 use itertools::Itertools;
@@ -14,7 +14,7 @@ fn count_ids<R: BufRead>(reader: R) -> Result<HashMap<usize, usize>> {
     let mut counts: HashMap<usize, usize> = HashMap::new();
 
     for line in reader.lines() {
-        if let Some(id) = line?.trim().parse::<usize>().ok() {
+        if let Ok(id) = line?.trim().parse::<usize>() {
             *counts.entry(id).or_insert(0) += 1;
         }
     }
@@ -51,14 +51,14 @@ fn main() -> Result<()> {
     println!("=== Part 1 ===");
     let input_file = BufReader::new(File::open(INPUT_FILE)?);
     let result = time_snippet!(part1(input_file)?);
-    println!("Result = {}", result);
+    println!("Result = {result}");
     //endregion
 
     //region Part 2
     println!("\n=== Part 2 ===");
     let input_file = BufReader::new(File::open(INPUT_FILE)?);
     let result = time_snippet!(part2(input_file)?);
-    println!("Result = {}", result);
+    println!("Result = {result}");
     //endregion
 
     Ok(())
@@ -94,13 +94,33 @@ mod tests {
 
     #[test]
     fn test_part1() -> Result<()> {
-        assert_eq!(186276, part1(BufReader::new(TEST.as_bytes()))?);
+        assert_eq!(186_276, part1(BufReader::new(TEST.as_bytes()))?);
+        Ok(())
+    }
+
+    #[test]
+    fn test_part1_with_input() -> Result<()> {
+        if !std::path::Path::new(INPUT_FILE).exists() {
+            return Ok(());
+        }
+        let input_file = BufReader::new(File::open(INPUT_FILE)?);
+        assert_eq!(126_865_256, part1(input_file)?);
         Ok(())
     }
 
     #[test]
     fn test_part2() -> Result<()> {
-        assert_eq!(193050, part2(BufReader::new(TEST.as_bytes()))?);
+        assert_eq!(193_050, part2(BufReader::new(TEST.as_bytes()))?);
+        Ok(())
+    }
+
+    #[test]
+    fn test_part2_with_input() -> Result<()> {
+        if !std::path::Path::new(INPUT_FILE).exists() {
+            return Ok(());
+        }
+        let input_file = BufReader::new(File::open(INPUT_FILE)?);
+        assert_eq!(22_929_900, part2(input_file)?);
         Ok(())
     }
 }

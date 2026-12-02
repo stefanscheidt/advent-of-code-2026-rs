@@ -34,4 +34,4 @@ format:
   cargo fmt
 
 check:
-  cargo clippy --all-targets
+  cargo clippy --all-targets -- -W clippy::pedantic

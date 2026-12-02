@@ -10,4 +10,4 @@ const_format = "0.2.37"
 
 # Additional recommended dependencies
 itertools = "0.15.0"
-regex = "1.13.2"
+# regex = "1.13.2"

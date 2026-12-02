@@ -1,5 +1,5 @@
-use adv_code_2026::*;
-use anyhow::*;
+use adv_code_2026::start_day;
+use anyhow::Result;
 use code_timing_macros::time_snippet;
 use const_format::concatcp;
 use std::fs::File;
@@ -31,14 +31,14 @@ fn main() -> Result<()> {
     println!("=== Part 1 ===");
     let input_file = BufReader::new(File::open(INPUT_FILE)?);
     let result = time_snippet!(part1(input_file)?);
-    println!("Result = {}", result);
+    println!("Result = {result}");
     //endregion
 
     //region Part 2
     // println!("\n=== Part 2 ===");
     // let input_file = BufReader::new(File::open(INPUT_FILE)?);
     // let result = time_snippet!(part2(input_file)?);
-    // println!("Result = {}", result);
+    // println!("Result = {result}");
     //endregion
 
     Ok(())
