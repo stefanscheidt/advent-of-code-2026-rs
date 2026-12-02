@@ -2,6 +2,7 @@ use adv_code_2026::start_day;
 use anyhow::Result;
 use code_timing_macros::time_snippet;
 use const_format::concatcp;
+use std::cmp::Reverse;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 
@@ -20,26 +21,27 @@ fn color_index(c: char) -> Option<usize> {
     }
 }
 
-fn part1<R: BufRead>(reader: R) -> Result<usize> {
-    let input = std::io::read_to_string(reader)?;
-    let (distance, _) =
-        input
-            .chars()
-            .filter_map(color_index)
-            .fold((0, 0), |(distance, current), target| {
-                let step = (target + 5 - current) % 6 + 1;
-                (distance + step, target)
-            });
-    Ok(distance)
+fn total_distance<I: IntoIterator<Item = usize>>(indices: I) -> usize {
+    let (distance, _) = indices
+        .into_iter()
+        .fold((0, 0), |(distance, current), target| {
+            let step = (target + 5 - current) % 6 + 1;
+            (distance + step, target)
+        });
+    distance
 }
 
-// fn part2<R: BufRead>(reader: R) -> Result<usize> {
-//     // TODO: Solve Part 2 of the puzzle
-//     for line in reader.lines() {
-//         let _line = line?;
-//     }
-//     Ok(0)
-// }
+fn part1<R: BufRead>(reader: R) -> Result<usize> {
+    let input = std::io::read_to_string(reader)?;
+    Ok(total_distance(input.chars().filter_map(color_index)))
+}
+
+fn part2<R: BufRead>(reader: R) -> Result<usize> {
+    let input = std::io::read_to_string(reader)?;
+    let mut indices: Vec<usize> = input.chars().filter_map(color_index).collect();
+    indices.sort_unstable_by_key(|&idx| Reverse(if idx == 0 { 6 } else { idx }));
+    Ok(total_distance(indices))
+}
 
 fn main() -> Result<()> {
     start_day(DAY);
@@ -52,10 +54,10 @@ fn main() -> Result<()> {
     //endregion
 
     //region Part 2
-    // println!("\n=== Part 2 ===");
-    // let input_file = BufReader::new(File::open(INPUT_FILE)?);
-    // let result = time_snippet!(part2(input_file)?);
-    // println!("Result = {result}");
+    println!("\n=== Part 2 ===");
+    let input_file = BufReader::new(File::open(INPUT_FILE)?);
+    let result = time_snippet!(part2(input_file)?);
+    println!("Result = {result}");
     //endregion
 
     Ok(())
@@ -86,10 +88,23 @@ mod tests {
         Ok(())
     }
 
-    // #[test]
-    // fn test_part2() -> Result<()> {
-    //     // TODO: Set the expected answer for the test input
-    //     assert_eq!(0, part2(BufReader::new(TEST.as_bytes()))?);
-    //     Ok(())
-    // }
+    #[rstest]
+    #[case("rybryb", 32)]
+    #[case("vrvbvg", 33)]
+    #[case("groovyyoyo", 55)]
+    #[case("roygbvroygbvroygbv", 103)]
+    fn test_part2(#[case] input: &str, #[case] expected: usize) -> Result<()> {
+        assert_eq!(expected, part2(BufReader::new(input.as_bytes()))?);
+        Ok(())
+    }
+
+    #[test]
+    fn test_part2_with_input() -> Result<()> {
+        if !std::path::Path::new(INPUT_FILE).exists() {
+            return Ok(());
+        }
+        let input_file = BufReader::new(File::open(INPUT_FILE)?);
+        assert_eq!(5407, part2(input_file)?);
+        Ok(())
+    }
 }
