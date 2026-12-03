@@ -8,91 +8,81 @@ use std::io::{BufRead, BufReader};
 const DAY: &str = "03";
 const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
 
-fn grid_size(grid: &[Vec<u8>]) -> Result<(usize, usize)> {
-    let height = grid.len();
-    let Some(width) = grid.first().map(Vec::len) else {
-        return Ok((0, 0));
-    };
-    ensure!(
-        grid.iter().all(|row| row.len() == width),
-        "grid rows must have equal width"
-    );
-    Ok((width, height))
+#[derive(Clone, Copy)]
+enum Rotation {
+    Aligned,
+    Any,
 }
 
-fn count_squares_at(grid: &[Vec<u8>], width: usize, height: usize, x: usize, y: usize) -> usize {
-    if grid[y][x] != b'#' {
-        return 0;
+struct Grid {
+    cells: Vec<Vec<u8>>,
+    width: usize,
+    height: usize,
+}
+
+impl Grid {
+    fn new(cells: Vec<Vec<u8>>) -> Result<Self> {
+        let height = cells.len();
+        let width = cells.first().map_or(0, Vec::len);
+        ensure!(
+            cells.iter().all(|row| row.len() == width),
+            "grid rows must have equal width"
+        );
+        Ok(Self {
+            cells,
+            width,
+            height,
+        })
     }
-    let s_max = (width - x).min(height - y) - 1;
-    let mut count = 0;
-    for s in 1..=s_max {
-        if grid[y][x + s] == b'#' && grid[y + s][x] == b'#' && grid[y + s][x + s] == b'#' {
-            count += 1;
+
+    fn from_reader<R: BufRead>(reader: R) -> Result<Self> {
+        let cells = reader
+            .lines()
+            .map(|line| Ok(line?.into_bytes()))
+            .collect::<Result<_>>()?;
+        Self::new(cells)
+    }
+
+    fn count_squares_at(&self, x: usize, y: usize, rotation: Rotation) -> usize {
+        if x >= self.width || y >= self.height || self.cells[y][x] != b'#' {
+            return 0;
         }
+
+        let dx_max = (self.width - x).min(self.height - y) - 1;
+        let mut count = 0;
+        for dx in 1..=dx_max {
+            for dy in 0..=match rotation {
+                Rotation::Aligned => 0,
+                Rotation::Any => x.min(self.height - 1 - y - dx),
+            } {
+                if self.cells[y + dy][x + dx] == b'#'
+                    && self.cells[y + dx][x - dy] == b'#'
+                    && self.cells[y + dx + dy][x + dx - dy] == b'#'
+                {
+                    count += 1;
+                }
+            }
+        }
+        count
     }
-    count
+
+    fn count_squares(&self, rotation: Rotation) -> usize {
+        let mut count = 0;
+        for y in 0..self.height {
+            for x in 0..self.width {
+                count += self.count_squares_at(x, y, rotation);
+            }
+        }
+        count
+    }
 }
 
 fn part1<R: BufRead>(reader: R) -> Result<usize> {
-    let grid: Vec<Vec<u8>> = reader
-        .lines()
-        .map(|line| Ok(line?.into_bytes()))
-        .collect::<Result<_>>()?;
-
-    let (width, height) = grid_size(&grid)?;
-
-    let mut count = 0;
-    for y in 0..height {
-        for x in 0..width {
-            count += count_squares_at(&grid, width, height, x, y);
-        }
-    }
-
-    Ok(count)
-}
-
-fn count_squares_rotated_at(
-    grid: &[Vec<u8>],
-    width: usize,
-    height: usize,
-    x: usize,
-    y: usize,
-) -> usize {
-    if grid[y][x] != b'#' {
-        return 0;
-    }
-
-    let mut count = 0;
-    for dx in 1..=(width - 1 - x).min(height - 1 - y) {
-        for dy in 0..=x.min(height - 1 - y - dx) {
-            if grid[y + dy][x + dx] == b'#'
-                && grid[y + dx][x - dy] == b'#'
-                && grid[y + dx + dy][x + dx - dy] == b'#'
-            {
-                count += 1;
-            }
-        }
-    }
-    count
+    Ok(Grid::from_reader(reader)?.count_squares(Rotation::Aligned))
 }
 
 fn part2<R: BufRead>(reader: R) -> Result<usize> {
-    let grid: Vec<Vec<u8>> = reader
-        .lines()
-        .map(|line| Ok(line?.into_bytes()))
-        .collect::<Result<_>>()?;
-
-    let (width, height) = grid_size(&grid)?;
-
-    let mut count = 0;
-    for y in 0..height {
-        for x in 0..width {
-            count += count_squares_rotated_at(&grid, width, height, x, y);
-        }
-    }
-
-    Ok(count)
+    Ok(Grid::from_reader(reader)?.count_squares(Rotation::Any))
 }
 
 fn main() -> Result<()> {
