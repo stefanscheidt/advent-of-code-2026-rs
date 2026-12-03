@@ -1,0 +1,207 @@
+use adv_code_2026::start_day;
+use anyhow::{Result, ensure};
+use code_timing_macros::time_snippet;
+use const_format::concatcp;
+use std::fs::File;
+use std::io::{BufRead, BufReader};
+
+const DAY: &str = "03";
+const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
+
+fn part1<R: BufRead>(reader: R) -> Result<usize> {
+    let grid: Vec<Vec<u8>> = reader
+        .lines()
+        .map(|line| Ok(line?.into_bytes()))
+        .collect::<Result<_>>()?;
+
+    let height = grid.len();
+    let Some(width) = grid.first().map(Vec::len) else {
+        return Ok(0);
+    };
+    ensure!(
+        grid.iter().all(|row| row.len() == width),
+        "grid rows must have equal width"
+    );
+
+    let mut count = 0;
+    for y in 0..height {
+        for x in 0..width {
+            if grid[y][x] != b'#' {
+                continue;
+            }
+            let s_max = (width - x).min(height - y) - 1;
+            for s in 1..=s_max {
+                if grid[y][x + s] == b'#' && grid[y + s][x] == b'#' && grid[y + s][x + s] == b'#' {
+                    count += 1;
+                }
+            }
+        }
+    }
+
+    Ok(count)
+}
+
+// fn part2<R: BufRead>(reader: R) -> Result<usize> {
+//     // TODO: Solve Part 2 of the puzzle
+//     for line in reader.lines() {
+//         let _line = line?;
+//     }
+//     Ok(0)
+// }
+
+fn main() -> Result<()> {
+    start_day(DAY);
+
+    //region Part 1
+    println!("=== Part 1 ===");
+    let input_file = BufReader::new(File::open(INPUT_FILE)?);
+    let result = time_snippet!(part1(input_file)?);
+    println!("Result = {result}");
+    //endregion
+
+    //region Part 2
+    // println!("\n=== Part 2 ===");
+    // let input_file = BufReader::new(File::open(INPUT_FILE)?);
+    // let result = time_snippet!(part2(input_file)?);
+    // println!("Result = {result}");
+    //endregion
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use adv_code_2026::with_input;
+    use rstest::rstest;
+
+    #[rstest]
+    #[case(
+        "\
+#...#
+.....
+.....
+.....
+#...#
+",
+        1
+    )]
+    #[case(
+        "\
+.#..#
+.....
+.....
+.#..#
+.....
+",
+        1
+    )]
+    #[case(
+        "\
+.....
+.....
+.##..
+.##..
+.....
+",
+        1
+    )]
+    #[case(
+        "\
+#.###
+.##.#
+##.##
+.#.#.
+.##.#
+",
+        1
+    )]
+    #[case(
+        "\
+#..#
+.##.
+.##.
+#..#
+",
+        2
+    )]
+    #[case(
+        "\
+#...#
+.....
+..#.#
+.....
+#.#.#
+",
+        2
+    )]
+    #[case(
+        "\
+#...#..
+.......
+..#...#
+.......
+#...#..
+.......
+..#...#
+",
+        2
+    )]
+    #[case(
+        "\
+.##..
+.##.#
+.....
+#.##.
+..##.
+",
+        2
+    )]
+    #[case(
+        "\
+#.#.#
+.....
+#.#.#
+.....
+#.#.#
+",
+        5
+    )]
+    #[case(
+        "\
+#####
+#####
+#####
+#####
+#####
+",
+        30
+    )]
+    fn test_part1(#[case] input: &str, #[case] expected: usize) -> Result<()> {
+        assert_eq!(expected, part1(BufReader::new(input.as_bytes()))?);
+        Ok(())
+    }
+
+    #[test]
+    fn test_part1_with_input() -> Result<()> {
+        with_input(INPUT_FILE, |reader| {
+            assert_eq!(309, part1(reader)?);
+            Ok(())
+        })
+    }
+
+    // #[test]
+    // fn test_part2() -> Result<()> {
+    //     // TODO: Set the expected answer for the test input
+    //     assert_eq!(0, part2(BufReader::new(TEST.as_bytes()))?);
+    //     Ok(())
+    // }
+
+    // #[test]
+    // fn test_part2_with_input() -> Result<()> {
+    //     with_input(INPUT_FILE, |reader| {
+    //         assert_eq!(0, part2(reader)?);
+    //         Ok(())
+    //     })
+    // }
+}
