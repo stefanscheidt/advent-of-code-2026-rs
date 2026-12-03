@@ -43,6 +43,7 @@ impl Grid {
         Self::new(cells)
     }
 
+    #[allow(clippy::similar_names)]
     fn count_squares_at(&self, x: usize, y: usize, rotation: Rotation) -> usize {
         if x >= self.width || y >= self.height || self.cells[y][x] != b'#' {
             return 0;
@@ -51,10 +52,11 @@ impl Grid {
         let dx_max = (self.width - x).min(self.height - y) - 1;
         let mut count = 0;
         for dx in 1..=dx_max {
-            for dy in 0..=match rotation {
+            let dy_max = match rotation {
                 Rotation::Aligned => 0,
                 Rotation::Any => x.min(self.height - 1 - y - dx),
-            } {
+            };
+            for dy in 0..=dy_max {
                 if self.cells[y + dy][x + dx] == b'#'
                     && self.cells[y + dx][x - dy] == b'#'
                     && self.cells[y + dx + dy][x + dx - dy] == b'#'
