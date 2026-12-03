@@ -52,13 +52,48 @@ fn part1<R: BufRead>(reader: R) -> Result<usize> {
     Ok(count)
 }
 
-// fn part2<R: BufRead>(reader: R) -> Result<usize> {
-//     // TODO: Solve Part 2 of the puzzle
-//     for line in reader.lines() {
-//         let _line = line?;
-//     }
-//     Ok(0)
-// }
+fn count_squares_rotated_at(
+    grid: &[Vec<u8>],
+    width: usize,
+    height: usize,
+    x: usize,
+    y: usize,
+) -> usize {
+    if grid[y][x] != b'#' {
+        return 0;
+    }
+
+    let mut count = 0;
+    for dx in 1..=(width - 1 - x).min(height - 1 - y) {
+        for dy in 0..=x.min(height - 1 - y - dx) {
+            if grid[y + dy][x + dx] == b'#'
+                && grid[y + dx][x - dy] == b'#'
+                && grid[y + dx + dy][x + dx - dy] == b'#'
+            {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+fn part2<R: BufRead>(reader: R) -> Result<usize> {
+    let grid: Vec<Vec<u8>> = reader
+        .lines()
+        .map(|line| Ok(line?.into_bytes()))
+        .collect::<Result<_>>()?;
+
+    let (width, height) = grid_size(&grid)?;
+
+    let mut count = 0;
+    for y in 0..height {
+        for x in 0..width {
+            count += count_squares_rotated_at(&grid, width, height, x, y);
+        }
+    }
+
+    Ok(count)
+}
 
 fn main() -> Result<()> {
     start_day(DAY);
@@ -71,10 +106,10 @@ fn main() -> Result<()> {
     //endregion
 
     //region Part 2
-    // println!("\n=== Part 2 ===");
-    // let input_file = BufReader::new(File::open(INPUT_FILE)?);
-    // let result = time_snippet!(part2(input_file)?);
-    // println!("Result = {result}");
+    println!("\n=== Part 2 ===");
+    let input_file = BufReader::new(File::open(INPUT_FILE)?);
+    let result = time_snippet!(part2(input_file)?);
+    println!("Result = {result}");
     //endregion
 
     Ok(())
@@ -201,18 +236,105 @@ mod tests {
         })
     }
 
-    // #[test]
-    // fn test_part2() -> Result<()> {
-    //     // TODO: Set the expected answer for the test input
-    //     assert_eq!(0, part2(BufReader::new(TEST.as_bytes()))?);
-    //     Ok(())
-    // }
+    #[rstest]
+    #[case(
+        "\
+#...#
+.....
+.....
+.....
+#...#
+",
+        1
+    )]
+    #[case(
+        "\
+.#...
+....#
+.....
+#....
+...#.
+",
+        1
+    )]
+    #[case(
+        "\
+..#..
+.....
+#...#
+.....
+..#..
+",
+        1
+    )]
+    #[case(
+        "\
+....#..
+.......
+#......
+.......
+......#
+.......
+..#....
+",
+        1
+    )]
+    #[case(
+        "\
+#..#..#
+.......
+.......
+#..#..#
+.......
+.......
+#..#..#
+",
+        6
+    )]
+    #[case(
+        "\
+..#....
+....#..
+.#....#
+...#...
+#....#.
+..#....
+....#..
+",
+        6
+    )]
+    #[case(
+        "\
+#.###
+.##.#
+##.##
+.#.#.
+.##.#
+",
+        5
+    )]
+    #[case(
+        "\
+#######
+#######
+#######
+#######
+#######
+#######
+#######
+",
+        196
+    )]
+    fn test_part2(#[case] input: &str, #[case] expected: usize) -> Result<()> {
+        assert_eq!(expected, part2(BufReader::new(input.as_bytes()))?);
+        Ok(())
+    }
 
-    // #[test]
-    // fn test_part2_with_input() -> Result<()> {
-    //     with_input(INPUT_FILE, |reader| {
-    //         assert_eq!(0, part2(reader)?);
-    //         Ok(())
-    //     })
-    // }
+    #[test]
+    fn test_part2_with_input() -> Result<()> {
+        with_input(INPUT_FILE, |reader| {
+            assert_eq!(1321, part2(reader)?);
+            Ok(())
+        })
+    }
 }
