@@ -8,33 +8,44 @@ use std::io::{BufRead, BufReader};
 const DAY: &str = "03";
 const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
 
+fn grid_size(grid: &[Vec<u8>]) -> Result<(usize, usize)> {
+    let height = grid.len();
+    let Some(width) = grid.first().map(Vec::len) else {
+        return Ok((0, 0));
+    };
+    ensure!(
+        grid.iter().all(|row| row.len() == width),
+        "grid rows must have equal width"
+    );
+    Ok((width, height))
+}
+
+fn count_squares_at(grid: &[Vec<u8>], width: usize, height: usize, x: usize, y: usize) -> usize {
+    if grid[y][x] != b'#' {
+        return 0;
+    }
+    let s_max = (width - x).min(height - y) - 1;
+    let mut count = 0;
+    for s in 1..=s_max {
+        if grid[y][x + s] == b'#' && grid[y + s][x] == b'#' && grid[y + s][x + s] == b'#' {
+            count += 1;
+        }
+    }
+    count
+}
+
 fn part1<R: BufRead>(reader: R) -> Result<usize> {
     let grid: Vec<Vec<u8>> = reader
         .lines()
         .map(|line| Ok(line?.into_bytes()))
         .collect::<Result<_>>()?;
 
-    let height = grid.len();
-    let Some(width) = grid.first().map(Vec::len) else {
-        return Ok(0);
-    };
-    ensure!(
-        grid.iter().all(|row| row.len() == width),
-        "grid rows must have equal width"
-    );
+    let (width, height) = grid_size(&grid)?;
 
     let mut count = 0;
     for y in 0..height {
         for x in 0..width {
-            if grid[y][x] != b'#' {
-                continue;
-            }
-            let s_max = (width - x).min(height - y) - 1;
-            for s in 1..=s_max {
-                if grid[y][x + s] == b'#' && grid[y + s][x] == b'#' && grid[y + s][x + s] == b'#' {
-                    count += 1;
-                }
-            }
+            count += count_squares_at(&grid, width, height, x, y);
         }
     }
 
