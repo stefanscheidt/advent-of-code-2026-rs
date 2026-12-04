@@ -50,13 +50,12 @@ fn part1<R: BufRead>(reader: R) -> Result<usize> {
     Ok(total)
 }
 
-// fn part2<R: BufRead>(reader: R) -> Result<usize> {
-//     // TODO: Solve Part 2 of the puzzle
-//     for line in reader.lines() {
-//         let _line = line?;
-//     }
-//     Ok(0)
-// }
+fn part2<R: BufRead>(mut reader: R) -> Result<usize> {
+    let mut barcode = Vec::new();
+    reader.read_to_end(&mut barcode)?;
+    barcode.retain(|b| !b.is_ascii_whitespace());
+    Ok(min_period(&barcode))
+}
 
 fn main() -> Result<()> {
     start_day(DAY);
@@ -69,10 +68,10 @@ fn main() -> Result<()> {
     //endregion
 
     //region Part 2
-    // println!("\n=== Part 2 ===");
-    // let input_file = BufReader::new(File::open(INPUT_FILE)?);
-    // let result = time_snippet!(part2(input_file)?);
-    // println!("Result = {result}");
+    println!("\n=== Part 2 ===");
+    let input_file = BufReader::new(File::open(INPUT_FILE)?);
+    let result = time_snippet!(part2(input_file)?);
+    println!("Result = {result}");
     //endregion
 
     Ok(())
@@ -84,7 +83,7 @@ mod tests {
     use adv_code_2026::with_input;
     use rstest::rstest;
 
-    const TEST: &str = "\
+    const TEST_PART1: &str = "\
 rgbrgbrgbr
 ?rv
 o??v???y
@@ -107,7 +106,7 @@ o??v???y
 
     #[test]
     fn test_part1() -> Result<()> {
-        assert_eq!(16, part1(BufReader::new(TEST.as_bytes()))?);
+        assert_eq!(16, part1(BufReader::new(TEST_PART1.as_bytes()))?);
         Ok(())
     }
 
@@ -119,12 +118,28 @@ o??v???y
         })
     }
 
-    // #[test]
-    // fn test_part2() -> Result<()> {
-    //     // TODO: Set the expected answer for the test input
-    //     assert_eq!(0, part2(BufReader::new(TEST.as_bytes()))?);
-    //     Ok(())
-    // }
+    const TEST_PART2: &str = "\
+rro??
+?g
+?g???
+??r?????
+??g?
+??
+yy?v?o
+???v
+b?g??
+?y??v?or
+????r?o
+??
+?????
+?r??v?r
+";
+
+    #[test]
+    fn test_part2() -> Result<()> {
+        assert_eq!(16, part2(BufReader::new(TEST_PART2.as_bytes()))?);
+        Ok(())
+    }
 
     // #[test]
     // fn test_part2_with_input() -> Result<()> {
