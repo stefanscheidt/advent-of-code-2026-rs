@@ -118,13 +118,32 @@ fn part1<R: BufRead>(reader: R) -> Result<usize> {
     Ok(reachable.into_iter().sum())
 }
 
-// fn part2<R: BufRead>(reader: R) -> Result<usize> {
-//     // TODO: Solve Part 2 of the puzzle
-//     for line in reader.lines() {
-//         let _line = line?;
-//     }
-//     Ok(0)
-// }
+fn part2<R: BufRead>(reader: R) -> Result<usize> {
+    let buttons = parse_buttons(reader)?;
+
+    // BFS over all reachable values <= 9999 starting from 0.
+    let mut visited = [false; 10_000];
+    visited[0] = true;
+    let mut frontier = vec![0];
+    let mut sum = 0;
+
+    while !frontier.is_empty() {
+        let mut next_frontier = Vec::new();
+        for val in frontier {
+            for &button in &buttons {
+                let next = button.press(val);
+                if next <= 9999 && !visited[next] {
+                    visited[next] = true;
+                    sum += next;
+                    next_frontier.push(next);
+                }
+            }
+        }
+        frontier = next_frontier;
+    }
+
+    Ok(sum)
+}
 
 fn main() -> Result<()> {
     start_day(DAY);
@@ -137,10 +156,10 @@ fn main() -> Result<()> {
     //endregion
 
     //region Part 2
-    // println!("\n=== Part 2 ===");
-    // let input_file = BufReader::new(File::open(INPUT_FILE)?);
-    // let result = time_snippet!(part2(input_file)?);
-    // println!("Result = {result}");
+    println!("\n=== Part 2 ===");
+    let input_file = BufReader::new(File::open(INPUT_FILE)?);
+    let result = time_snippet!(part2(input_file)?);
+    println!("Result = {result}");
     //endregion
 
     Ok(())
@@ -231,18 +250,17 @@ mod tests {
         })
     }
 
-    // #[test]
-    // fn test_part2() -> Result<()> {
-    //     // TODO: Set the expected answer for the test input
-    //     assert_eq!(0, part2(BufReader::new(TEST.as_bytes()))?);
-    //     Ok(())
-    // }
+    #[test]
+    fn test_part2() -> Result<()> {
+        assert_eq!(35_332_647, part2(BufReader::new(TEST.as_bytes()))?);
+        Ok(())
+    }
 
-    // #[test]
-    // fn test_part2_with_input() -> Result<()> {
-    //     with_input(INPUT_FILE, |reader| {
-    //         assert_eq!(0, part2(reader)?);
-    //         Ok(())
-    //     })
-    // }
+    #[test]
+    fn test_part2_with_input() -> Result<()> {
+        with_input(INPUT_FILE, |reader| {
+            assert_eq!(40_602_650, part2(reader)?);
+            Ok(())
+        })
+    }
 }
