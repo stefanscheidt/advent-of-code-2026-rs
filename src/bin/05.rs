@@ -47,6 +47,47 @@ impl FromStr for Button {
     }
 }
 
+impl Button {
+    #[must_use]
+    pub fn press(self, n: usize) -> usize {
+        match self {
+            Self::Digit(a) => n * 10 + a,
+            Self::Multiply(a) => n * a,
+            Self::Divide(a) => n / a,
+            Self::Replace(a, b) => replace_digit(n, a, b),
+            Self::Octal => to_octal_digits(n),
+            Self::Backspace => n / 10,
+        }
+    }
+}
+
+fn replace_digit(mut n: usize, a: usize, b: usize) -> usize {
+    if n == 0 {
+        return if a == 0 { b } else { 0 };
+    }
+    let mut result = 0;
+    let mut place = 1;
+    while n > 0 {
+        let d = n % 10;
+        let digit = if d == a { b } else { d };
+        result += digit * place;
+        n /= 10;
+        place *= 10;
+    }
+    result
+}
+
+fn to_octal_digits(mut n: usize) -> usize {
+    let mut result = 0;
+    let mut place = 1;
+    while n > 0 {
+        result += (n % 8) * place;
+        n /= 8;
+        place *= 10;
+    }
+    result
+}
+
 fn parse_buttons<R: BufRead>(mut reader: R) -> Result<Vec<Button>> {
     let mut line = String::new();
     reader.read_line(&mut line)?;
@@ -129,6 +170,33 @@ mod tests {
             buttons
         );
         Ok(())
+    }
+
+    #[rstest]
+    #[case(Button::Digit(3), 0, 3)]
+    #[case(Button::Digit(3), 3, 33)]
+    #[case(Button::Digit(0), 5, 50)]
+    #[case(Button::Digit(0), 0, 0)]
+    #[case(Button::Multiply(11), 0, 0)]
+    #[case(Button::Multiply(11), 123, 1353)]
+    #[case(Button::Multiply(9), 9, 81)]
+    #[case(Button::Divide(7), 118, 16)]
+    #[case(Button::Divide(7), 16, 2)]
+    #[case(Button::Divide(2), 9, 4)]
+    #[case(Button::Replace(1, 8), 101, 808)]
+    #[case(Button::Replace(0, 8), 0, 8)]
+    #[case(Button::Replace(1, 8), 0, 0)]
+    #[case(Button::Replace(1, 0), 10, 0)]
+    #[case(Button::Octal, 0, 0)]
+    #[case(Button::Octal, 123, 173)]
+    #[case(Button::Octal, 173, 255)]
+    #[case(Button::Octal, 9, 11)]
+    #[case(Button::Octal, 11, 13)]
+    #[case(Button::Backspace, 26, 2)]
+    #[case(Button::Backspace, 2, 0)]
+    #[case(Button::Backspace, 0, 0)]
+    fn test_press_button(#[case] button: Button, #[case] input: usize, #[case] expected: usize) {
+        assert_eq!(expected, button.press(input));
     }
 
     #[test]
