@@ -2,6 +2,7 @@ use adv_code_2026::start_day;
 use anyhow::{Context, Error, Result};
 use code_timing_macros::time_snippet;
 use const_format::concatcp;
+use std::collections::HashSet;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::str::FromStr;
@@ -95,9 +96,26 @@ fn parse_buttons<R: BufRead>(mut reader: R) -> Result<Vec<Button>> {
 }
 
 fn part1<R: BufRead>(reader: R) -> Result<usize> {
-    let _buttons = parse_buttons(reader)?;
-    // TODO: Solve Part 1 of the puzzle
-    Ok(0)
+    let buttons = parse_buttons(reader)?;
+
+    // BFS over reachable values up to 3 button presses starting from 0.
+    let mut reachable = HashSet::from([0]);
+    let mut frontier = vec![0];
+
+    for _ in 0..3 {
+        let mut next_frontier = Vec::new();
+        for val in frontier {
+            for &button in &buttons {
+                let next = button.press(val);
+                if reachable.insert(next) {
+                    next_frontier.push(next);
+                }
+            }
+        }
+        frontier = next_frontier;
+    }
+
+    Ok(reachable.into_iter().sum())
 }
 
 // fn part2<R: BufRead>(reader: R) -> Result<usize> {
@@ -131,8 +149,8 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use adv_code_2026::with_input;
     use rstest::rstest;
-    // use adv_code_2026::with_input;
 
     const TEST: &str = "\
 [9] [*9] [/2] [1->9] [oct] [bksp]
@@ -201,18 +219,17 @@ mod tests {
 
     #[test]
     fn test_part1() -> Result<()> {
-        // TODO: Set the expected answer for the test input (4268) once Part 1 is implemented
-        assert_eq!(0, part1(BufReader::new(TEST.as_bytes()))?);
+        assert_eq!(4268, part1(BufReader::new(TEST.as_bytes()))?);
         Ok(())
     }
 
-    // #[test]
-    // fn test_part1_with_input() -> Result<()> {
-    //     with_input(INPUT_FILE, |reader| {
-    //         assert_eq!(0, part1(reader)?);
-    //         Ok(())
-    //     })
-    // }
+    #[test]
+    fn test_part1_with_input() -> Result<()> {
+        with_input(INPUT_FILE, |reader| {
+            assert_eq!(19_411, part1(reader)?);
+            Ok(())
+        })
+    }
 
     // #[test]
     // fn test_part2() -> Result<()> {
