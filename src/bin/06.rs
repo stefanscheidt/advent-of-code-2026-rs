@@ -102,43 +102,15 @@ impl Adjacency {
             .with_context(|| format!("missing node {id}"))
     }
 
-    fn find_corner_with_neighbors(&self) -> Result<(usize, usize, usize)> {
-        let (&corner, neighbors) = self
-            .edges
-            .iter()
-            .find(|(_, neighbors)| neighbors.len() == 2)
-            .context("no corner node (degree 2) found")?;
-
-        let (first, second) = neighbors
-            .iter()
-            .copied()
-            .collect_tuple()
-            .context("expected exactly 2 neighbors for corner node")?;
-        Ok((corner, first, second))
+    fn degree(&self, id: usize) -> Result<usize> {
+        Ok(self.neighbors(id)?.len())
     }
 
-    fn next_edge_node(&self, id: usize, visited: &HashSet<usize>) -> Result<Option<usize>> {
-        self.neighbors(id)?
+    fn find_corner(&self) -> Result<usize> {
+        self.edges
             .iter()
-            .copied()
-            .filter(|n| !visited.contains(n))
-            .at_most_one()
-            .map_err(|_| anyhow!("expected at most 1 unplaced neighbor for edge node {id}"))
-    }
-
-    fn common_unplaced_neighbor(
-        &self,
-        a: usize,
-        b: usize,
-        visited: &HashSet<usize>,
-    ) -> Result<usize> {
-        let neighbors_b = self.neighbors(b)?;
-        self.neighbors(a)?
-            .iter()
-            .copied()
-            .filter(|n| !visited.contains(n) && neighbors_b.contains(n))
-            .exactly_one()
-            .map_err(|_| anyhow!("expected exactly 1 common unplaced neighbor for {a} and {b}"))
+            .find_map(|(&id, neighbors)| (neighbors.len() == 2).then_some(id))
+            .context("no corner node (degree 2) found")
     }
 }
 
@@ -150,85 +122,62 @@ struct LocalGrid {
 
 impl LocalGrid {
     fn from_adjacency(adj: &Adjacency) -> Result<Self> {
-        let mut visited = HashSet::with_capacity(adj.len());
-        let (mut top_row, mut second_row) = Self::place_first_square(adj, &mut visited)?;
-        Self::extend_first_two_rows(adj, &mut top_row, &mut second_row, &mut visited)?;
-
-        let mut rows = vec![top_row, second_row];
-        Self::fill_remaining_rows(adj, &mut rows, &mut visited)?;
-
+        let size = adj.len().isqrt();
         ensure!(
-            visited.len() == adj.len(),
-            "placed {} of {} nodes",
-            visited.len(),
+            size >= 2 && size * size == adj.len(),
+            "expected square grid of size >= 2x2, got {} nodes",
             adj.len()
         );
 
-        Ok(Self { rows })
-    }
+        let mut visited = HashSet::with_capacity(adj.len());
+        let mut top_row = Vec::with_capacity(size);
 
-    fn place_first_square(
-        adj: &Adjacency,
-        visited: &mut HashSet<usize>,
-    ) -> Result<(Vec<usize>, Vec<usize>)> {
-        let (corner, n_down, n_right) = adj.find_corner_with_neighbors()?;
-        visited.extend([corner, n_down, n_right]);
+        // Start at an arbitrary corner and pick one of its neighbors as the top-edge direction.
+        let corner = adj.find_corner()?;
+        top_row.push(corner);
+        visited.insert(corner);
 
-        let n11 = adj.common_unplaced_neighbor(n_down, n_right, visited)?;
-        visited.insert(n11);
+        let mut current = *adj
+            .neighbors(corner)?
+            .first()
+            .context("corner has no neighbors")?;
+        top_row.push(current);
+        visited.insert(current);
 
-        Ok((vec![corner, n_right], vec![n_down, n11]))
-    }
-
-    fn extend_first_two_rows(
-        adj: &Adjacency,
-        top_row: &mut Vec<usize>,
-        second_row: &mut Vec<usize>,
-        visited: &mut HashSet<usize>,
-    ) -> Result<()> {
-        loop {
-            let top_right = *top_row.last().context("empty top row")?;
-            let bot_right = *second_row.last().context("empty second row")?;
-            let Some(new_top) = adj.next_edge_node(top_right, visited)? else {
-                break;
-            };
-            visited.insert(new_top);
-
-            let new_bot = adj.common_unplaced_neighbor(new_top, bot_right, visited)?;
-            visited.insert(new_bot);
-
-            top_row.push(new_top);
-            second_row.push(new_bot);
+        for _ in 2..size {
+            let mut next = None;
+            for &neighbor in adj.neighbors(current)? {
+                if !visited.contains(&neighbor) && adj.degree(neighbor)? <= 3 {
+                    ensure!(next.is_none(), "ambiguous top-edge step from {current}");
+                    next = Some(neighbor);
+                }
+            }
+            current = next.with_context(|| format!("missing top-edge neighbor from {current}"))?;
+            top_row.push(current);
+            visited.insert(current);
         }
-        Ok(())
-    }
 
-    fn fill_remaining_rows(
-        adj: &Adjacency,
-        rows: &mut Vec<Vec<usize>>,
-        visited: &mut HashSet<usize>,
-    ) -> Result<()> {
-        loop {
+        let mut rows = Vec::with_capacity(size);
+        rows.push(top_row);
+
+        for _ in 1..size {
             let prev_row = rows.last().context("missing previous row")?;
-            let above_left = *prev_row.first().context("empty previous row")?;
-            let Some(row_start) = adj.next_edge_node(above_left, visited)? else {
-                break;
-            };
-            visited.insert(row_start);
-
-            let mut row = Vec::with_capacity(prev_row.len());
-            row.push(row_start);
-
-            for &up in &prev_row[1..] {
-                let left = *row.last().context("empty row")?;
-                let cell = adj.common_unplaced_neighbor(up, left, visited)?;
+            let mut row = Vec::with_capacity(size);
+            for &above in prev_row {
+                let cell = adj
+                    .neighbors(above)?
+                    .iter()
+                    .copied()
+                    .filter(|n| !visited.contains(n))
+                    .exactly_one()
+                    .map_err(|_| anyhow!("expected 1 unvisited neighbor below {above}"))?;
                 visited.insert(cell);
                 row.push(cell);
             }
-
             rows.push(row);
         }
-        Ok(())
+
+        Ok(Self { rows })
     }
 
     fn center(&self) -> Result<usize> {
