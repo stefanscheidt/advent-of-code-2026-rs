@@ -9,7 +9,6 @@ use std::io::{BufRead, BufReader};
 const DAY: &str = "06";
 const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
 
-type Adjacency = HashMap<usize, HashSet<usize>>;
 type Coord = (isize, isize);
 
 const SYMMETRIES: [fn(isize, isize) -> Coord; 8] = [
@@ -23,187 +22,159 @@ const SYMMETRIES: [fn(isize, isize) -> Coord; 8] = [
     |r, c| (-c, -r),
 ];
 
-fn parse_adjacency<R: BufRead>(reader: R) -> Result<Adjacency> {
-    let mut adj: Adjacency = HashMap::new();
+/// Undirected adjacency graph mapping each node ID to its connected neighbor IDs.
+struct Adjacency {
+    edges: HashMap<usize, HashSet<usize>>,
+}
 
-    for line in reader.lines() {
-        let line = line?;
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
+impl Adjacency {
+    fn from_reader<R: BufRead>(reader: R) -> Result<Self> {
+        let mut edges: HashMap<usize, HashSet<usize>> = HashMap::new();
+
+        for line in reader.lines() {
+            let line = line?;
+            let line = line.trim();
+            if line.is_empty() {
+                continue;
+            }
+
+            let (left, right) = line
+                .split_once('-')
+                .with_context(|| format!("invalid line: {line}"))?;
+            let id: usize = left.parse()?;
+
+            for neighbor_str in right.split(',') {
+                let neighbor: usize = neighbor_str.parse()?;
+                edges.entry(id).or_default().insert(neighbor);
+                edges.entry(neighbor).or_default().insert(id);
+            }
         }
 
-        let (left, right) = line
-            .split_once('-')
-            .with_context(|| format!("invalid line: {line}"))?;
-        let id: usize = left.parse()?;
-
-        for neighbor_str in right.split(',') {
-            let neighbor: usize = neighbor_str.parse()?;
-            adj.entry(id).or_default().insert(neighbor);
-            adj.entry(neighbor).or_default().insert(id);
-        }
+        Ok(Self { edges })
     }
 
-    Ok(adj)
+    fn len(&self) -> usize {
+        self.edges.len()
+    }
+
+    fn neighbors(&self, id: usize) -> Result<&HashSet<usize>> {
+        self.edges
+            .get(&id)
+            .with_context(|| format!("missing node {id}"))
+    }
+
+    fn find_corner_with_neighbors(&self) -> Result<(usize, usize, usize)> {
+        let (&corner, corner_neighbors) = self
+            .edges
+            .iter()
+            .find(|(_, neighbors)| neighbors.len() == 2)
+            .context("no corner node (degree 2) found")?;
+
+        let mut iter = corner_neighbors.iter().copied();
+        let first = iter.next().context("missing first corner neighbor")?;
+        let second = iter.next().context("missing second corner neighbor")?;
+        Ok((corner, first, second))
+    }
+
+    fn unplaced_neighbors(&self, id: usize, placed: &HashMap<usize, Coord>) -> Vec<usize> {
+        self.edges
+            .get(&id)
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|n| !placed.contains_key(n))
+            .collect()
+    }
+
+    fn next_edge_node(&self, id: usize, placed: &HashMap<usize, Coord>) -> Result<Option<usize>> {
+        let unplaced = self.unplaced_neighbors(id, placed);
+        ensure!(
+            unplaced.len() <= 1,
+            "expected at most 1 unplaced neighbor for edge node {id}"
+        );
+        Ok(unplaced.first().copied())
+    }
+
+    fn common_unplaced_neighbors(
+        &self,
+        a: usize,
+        b: usize,
+        placed: &HashMap<usize, Coord>,
+    ) -> Result<usize> {
+        let neighbors_b = self.neighbors(b)?;
+        self.neighbors(a)?
+            .iter()
+            .copied()
+            .find(|n| !placed.contains_key(n) && neighbors_b.contains(n))
+            .with_context(|| format!("no common unplaced neighbor for {a} and {b}"))
+    }
+}
+
+/// Reconstructed 2D grid in local `(row, col)` coordinates anchored at an arbitrary
+/// corner `(0, 0)`, i.e. before rotating, flipping, or translating to world coordinates.
+struct LocalGrid {
+    rows: Vec<Vec<usize>>,
+    coords: HashMap<usize, Coord>,
+}
+
+impl LocalGrid {
+    fn from_adjacency(adj: &Adjacency) -> Result<Self> {
+        let mut coords = HashMap::with_capacity(adj.len());
+        let mut rows = place_first_square(adj, &mut coords)?;
+        extend_first_two_rows(adj, &mut rows, &mut coords)?;
+        fill_remaining_rows(adj, &mut rows, &mut coords)?;
+
+        ensure!(
+            coords.len() == adj.len(),
+            "placed {} of {} nodes",
+            coords.len(),
+            adj.len()
+        );
+
+        Ok(Self { rows, coords })
+    }
+
+    fn center(&self) -> Result<usize> {
+        let height = self.rows.len();
+        let width = self.rows.first().map_or(0, Vec::len);
+        ensure!(
+            height % 2 == 1 && height == width,
+            "expected odd square grid, got {height}x{width}"
+        );
+        Ok(self.rows[height / 2][width / 2])
+    }
+
+    fn coord(&self, id: usize) -> Result<Coord> {
+        self.coords
+            .get(&id)
+            .copied()
+            .with_context(|| format!("missing node {id}"))
+    }
 }
 
 fn part1<R: BufRead>(reader: R) -> Result<usize> {
-    let mut adj = parse_adjacency(reader)?;
-
-    while adj.len() > 1 {
-        let border: Vec<usize> = adj
-            .iter()
-            .filter_map(|(&id, neighbors)| matches!(neighbors.len(), 2 | 3).then_some(id))
-            .collect();
-
-        if border.is_empty() {
-            bail!("no border nodes found with {} nodes remaining", adj.len());
-        }
-
-        for id in border {
-            if let Some(neighbors) = adj.remove(&id) {
-                for neighbor in neighbors {
-                    if let Some(set) = adj.get_mut(&neighbor) {
-                        set.remove(&id);
-                    }
-                }
-            }
-        }
-    }
-
-    adj.into_keys().next().context("no center node found")
+    let adj = Adjacency::from_reader(reader)?;
+    LocalGrid::from_adjacency(&adj)?.center()
 }
 
-fn unplaced_neighbors(adj: &Adjacency, id: usize, placed: &HashMap<usize, Coord>) -> Vec<usize> {
-    adj.get(&id)
-        .into_iter()
-        .flatten()
-        .copied()
-        .filter(|n| !placed.contains_key(n))
-        .collect()
+fn part2<R: BufRead>(reader: R) -> Result<String> {
+    solve_part2(reader, [(1, (47, 30)), (2, (29, 59)), (3, (56, 35))], 2026)
 }
 
-fn common_unplaced(
-    adj: &Adjacency,
-    a: usize,
-    b: usize,
-    placed: &HashMap<usize, Coord>,
-) -> Result<usize> {
-    let neighbors_b = adj.get(&b).with_context(|| format!("missing node {b}"))?;
-    adj.get(&a)
-        .with_context(|| format!("missing node {a}"))?
-        .iter()
-        .copied()
-        .find(|n| !placed.contains_key(n) && neighbors_b.contains(n))
-        .with_context(|| format!("no common unplaced neighbor for {a} and {b}"))
-}
-
-fn build_local_grid(adj: &Adjacency) -> Result<HashMap<usize, Coord>> {
-    let (&corner, corner_neighbors) = adj
-        .iter()
-        .find(|(_, neighbors)| neighbors.len() == 2)
-        .context("no corner node (degree 2) found")?;
-
-    let mut iter = corner_neighbors.iter().copied();
-    let n_down = iter.next().context("missing first corner neighbor")?;
-    let n_right = iter.next().context("missing second corner neighbor")?;
-
-    let mut placed = HashMap::with_capacity(adj.len());
-    placed.insert(corner, (0, 0));
-    placed.insert(n_down, (1, 0));
-    placed.insert(n_right, (0, 1));
-
-    let n11 = common_unplaced(adj, n_down, n_right, &placed)?;
-    placed.insert(n11, (1, 1));
-
-    let mut rows = vec![vec![corner, n_right], vec![n_down, n11]];
-
-    loop {
-        let top_right = *rows[0].last().context("empty row 0")?;
-        let bot_right = *rows[1].last().context("empty row 1")?;
-        let next_top = unplaced_neighbors(adj, top_right, &placed);
-        if next_top.is_empty() {
-            break;
-        }
-        ensure!(
-            next_top.len() == 1,
-            "expected at most 1 unplaced neighbor for top-edge node {top_right}"
-        );
-
-        let new_top = next_top[0];
-        let c = isize::try_from(rows[0].len())?;
-        placed.insert(new_top, (0, c));
-
-        let new_bot = common_unplaced(adj, new_top, bot_right, &placed)?;
-        placed.insert(new_bot, (1, c));
-
-        rows[0].push(new_top);
-        rows[1].push(new_bot);
-    }
-
-    let width = rows[0].len();
-
-    loop {
-        let r = isize::try_from(rows.len())?;
-        let above_left = rows.last().context("missing previous row")?[0];
-        let next_left = unplaced_neighbors(adj, above_left, &placed);
-        if next_left.is_empty() {
-            break;
-        }
-        ensure!(
-            next_left.len() == 1,
-            "expected at most 1 unplaced neighbor for left-edge node {above_left}"
-        );
-
-        let row_start = next_left[0];
-        placed.insert(row_start, (r, 0));
-        let mut row = Vec::with_capacity(width);
-        row.push(row_start);
-
-        let prev_row = rows.last().context("missing previous row")?;
-        for c in 1..width {
-            let up = prev_row[c];
-            let left = row[c - 1];
-            let cell = common_unplaced(adj, up, left, &placed)?;
-            placed.insert(cell, (r, isize::try_from(c)?));
-            row.push(cell);
-        }
-
-        rows.push(row);
-    }
-
-    ensure!(
-        placed.len() == adj.len(),
-        "placed {} of {} nodes",
-        placed.len(),
-        adj.len()
-    );
-
-    Ok(placed)
-}
-
+// Parameterized helper shared by `part2` and unit tests (which use smaller reference coordinates).
 fn solve_part2<R: BufRead>(
     reader: R,
     refs: [(usize, Coord); 3],
     target_id: usize,
 ) -> Result<String> {
-    let adj = parse_adjacency(reader)?;
-    let placed = build_local_grid(&adj)?;
+    let adj = Adjacency::from_reader(reader)?;
+    let grid = LocalGrid::from_adjacency(&adj)?;
 
     let [(id1, target1), (id2, target2), (id3, target3)] = refs;
-    let pos1 = *placed
-        .get(&id1)
-        .with_context(|| format!("missing node {id1}"))?;
-    let pos2 = *placed
-        .get(&id2)
-        .with_context(|| format!("missing node {id2}"))?;
-    let pos3 = *placed
-        .get(&id3)
-        .with_context(|| format!("missing node {id3}"))?;
-    let target_pos = *placed
-        .get(&target_id)
-        .with_context(|| format!("missing node {target_id}"))?;
+    let pos1 = grid.coord(id1)?;
+    let pos2 = grid.coord(id2)?;
+    let pos3 = grid.coord(id3)?;
+    let target_pos = grid.coord(target_id)?;
 
     for transform in SYMMETRIES {
         let p1 = transform(pos1.0, pos1.1);
@@ -222,8 +193,74 @@ fn solve_part2<R: BufRead>(
     bail!("no matching grid orientation found")
 }
 
-fn part2<R: BufRead>(reader: R) -> Result<String> {
-    solve_part2(reader, [(1, (47, 30)), (2, (29, 59)), (3, (56, 35))], 2026)
+fn place_first_square(
+    adj: &Adjacency,
+    placed: &mut HashMap<usize, Coord>,
+) -> Result<Vec<Vec<usize>>> {
+    let (corner, n_down, n_right) = adj.find_corner_with_neighbors()?;
+    placed.insert(corner, (0, 0));
+    placed.insert(n_down, (1, 0));
+    placed.insert(n_right, (0, 1));
+
+    let n11 = adj.common_unplaced_neighbors(n_down, n_right, placed)?;
+    placed.insert(n11, (1, 1));
+
+    Ok(vec![vec![corner, n_right], vec![n_down, n11]])
+}
+
+fn extend_first_two_rows(
+    adj: &Adjacency,
+    rows: &mut [Vec<usize>],
+    placed: &mut HashMap<usize, Coord>,
+) -> Result<()> {
+    loop {
+        let top_right = *rows[0].last().context("empty row 0")?;
+        let bot_right = *rows[1].last().context("empty row 1")?;
+        let Some(new_top) = adj.next_edge_node(top_right, placed)? else {
+            break;
+        };
+
+        let c = isize::try_from(rows[0].len())?;
+        placed.insert(new_top, (0, c));
+
+        let new_bot = adj.common_unplaced_neighbors(new_top, bot_right, placed)?;
+        placed.insert(new_bot, (1, c));
+
+        rows[0].push(new_top);
+        rows[1].push(new_bot);
+    }
+    Ok(())
+}
+
+fn fill_remaining_rows(
+    adj: &Adjacency,
+    rows: &mut Vec<Vec<usize>>,
+    placed: &mut HashMap<usize, Coord>,
+) -> Result<()> {
+    let width = rows[0].len();
+
+    loop {
+        let r = isize::try_from(rows.len())?;
+        let above_left = rows.last().context("missing previous row")?[0];
+        let Some(row_start) = adj.next_edge_node(above_left, placed)? else {
+            break;
+        };
+
+        placed.insert(row_start, (r, 0));
+        let mut row = Vec::with_capacity(width);
+        row.push(row_start);
+
+        let prev_row = rows.last().context("missing previous row")?;
+        for c in 1..width {
+            let cell = adj.common_unplaced_neighbors(prev_row[c], row[c - 1], placed)?;
+            placed.insert(cell, (r, isize::try_from(c)?));
+            row.push(cell);
+        }
+
+        rows.push(row);
+    }
+
+    Ok(())
 }
 
 fn main() -> Result<()> {
