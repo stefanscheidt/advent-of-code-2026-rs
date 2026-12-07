@@ -11,15 +11,15 @@ const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
 
 type Coord = (i64, i64);
 
-enum Expr {
+enum Expr<'a> {
     At(Coord),
-    Offset { dx: i64, dy: i64, base: String },
-    Between { a: String, b: String },
+    Offset { dx: i64, dy: i64, base: &'a str },
+    Between { a: &'a str, b: &'a str },
 }
 
-enum Frame {
-    Visit(String),
-    Compute { name: String, expr: Expr },
+enum Frame<'a> {
+    Visit(&'a str),
+    Compute { name: &'a str, expr: Expr<'a> },
 }
 
 fn parse_pair(s: &str) -> Result<Coord> {
@@ -29,7 +29,7 @@ fn parse_pair(s: &str) -> Result<Coord> {
     Ok((x.parse()?, y.parse()?))
 }
 
-fn parse_expr(raw: &str) -> Result<Expr> {
+fn parse_expr(raw: &str) -> Result<Expr<'_>> {
     if let Some(coords) = raw.strip_prefix("at ") {
         return Ok(Expr::At(parse_pair(coords)?));
     }
@@ -37,18 +37,11 @@ fn parse_expr(raw: &str) -> Result<Expr> {
         let (a, b) = rest
             .split_once(" and ")
             .with_context(|| format!("expected 'A and B', got '{rest}'"))?;
-        return Ok(Expr::Between {
-            a: a.to_string(),
-            b: b.to_string(),
-        });
+        return Ok(Expr::Between { a, b });
     }
     if let Some((delta, base)) = raw.split_once(" from ") {
         let (dx, dy) = parse_pair(delta)?;
-        return Ok(Expr::Offset {
-            dx,
-            dy,
-            base: base.to_string(),
-        });
+        return Ok(Expr::Offset { dx, dy, base });
     }
     bail!("unrecognized instruction: '{raw}'");
 }
@@ -68,39 +61,36 @@ fn parse_instructions<R: BufRead>(reader: R) -> Result<HashMap<String, String>> 
     Ok(instructions)
 }
 
-fn resolve_target(instructions: &HashMap<String, String>, target: &str) -> Result<Coord> {
-    let mut resolved: HashMap<String, Coord> = HashMap::new();
-    let mut visiting: HashSet<String> = HashSet::new();
-    let mut stack = vec![Frame::Visit(target.to_string())];
+fn resolve_target<'a>(instructions: &'a HashMap<String, String>, target: &'a str) -> Result<Coord> {
+    let mut resolved: HashMap<&'a str, Coord> = HashMap::new();
+    let mut visiting: HashSet<&'a str> = HashSet::new();
+    let mut stack = vec![Frame::Visit(target)];
 
     while let Some(frame) = stack.pop() {
         match frame {
             Frame::Visit(name) => {
-                if resolved.contains_key(&name) {
+                if resolved.contains_key(name) {
                     continue;
                 }
-                ensure!(
-                    visiting.insert(name.clone()),
-                    "cycle detected involving '{name}'"
-                );
+                ensure!(visiting.insert(name), "cycle detected involving '{name}'");
 
                 let raw = instructions
-                    .get(&name)
+                    .get(name)
                     .with_context(|| format!("missing instruction for '{name}'"))?;
 
                 let expr = parse_expr(raw)?;
                 match &expr {
                     Expr::At(coord) => {
-                        visiting.remove(&name);
+                        visiting.remove(name);
                         resolved.insert(name, *coord);
                     }
                     Expr::Offset { base, .. } => {
-                        let base = base.clone();
+                        let base = *base;
                         stack.push(Frame::Compute { name, expr });
                         stack.push(Frame::Visit(base));
                     }
                     Expr::Between { a, b } => {
-                        let (a, b) = (a.clone(), b.clone());
+                        let (a, b) = (*a, *b);
                         stack.push(Frame::Compute { name, expr });
                         stack.push(Frame::Visit(b));
                         stack.push(Frame::Visit(a));
@@ -112,16 +102,16 @@ fn resolve_target(instructions: &HashMap<String, String>, target: &str) -> Resul
                     Expr::At(c) => c,
                     Expr::Offset { dx, dy, base } => {
                         let &(bx, by) = resolved
-                            .get(&base)
+                            .get(base)
                             .with_context(|| format!("unresolved dependency '{base}'"))?;
                         (bx + dx, by + dy)
                     }
                     Expr::Between { a, b } => {
                         let &(ax, ay) = resolved
-                            .get(&a)
+                            .get(a)
                             .with_context(|| format!("unresolved dependency '{a}'"))?;
                         let &(bx, by) = resolved
-                            .get(&b)
+                            .get(b)
                             .with_context(|| format!("unresolved dependency '{b}'"))?;
                         ensure!(
                             ax & 1 == bx & 1 && ay & 1 == by & 1,
@@ -131,7 +121,7 @@ fn resolve_target(instructions: &HashMap<String, String>, target: &str) -> Resul
                     }
                 };
 
-                visiting.remove(&name);
+                visiting.remove(name);
                 resolved.insert(name, coord);
             }
         }
