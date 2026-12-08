@@ -1,5 +1,5 @@
 use adv_code_2026::start_day;
-use anyhow::{Context, Error, Result};
+use anyhow::{Context, Error, Result, bail, ensure};
 use code_timing_macros::time_snippet;
 use const_format::concatcp;
 use std::collections::HashSet;
@@ -9,15 +9,23 @@ use std::str::FromStr;
 
 const DAY: &str = "05";
 const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
+const MAX_VALUE: usize = 9999;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Button {
+enum Button {
     Digit(usize),
     Multiply(usize),
     Divide(usize),
     Replace(usize, usize),
     Octal,
     Backspace,
+}
+
+fn parse_digit(s: &str) -> Result<usize> {
+    match s.as_bytes() {
+        [b @ b'0'..=b'9'] => Ok(usize::from(b - b'0')),
+        _ => bail!("expected single digit (0..=9), got {s:?}"),
+    }
 }
 
 impl FromStr for Button {
@@ -36,13 +44,13 @@ impl FromStr for Button {
         } else if let Some(rest) = inner.strip_prefix('*') {
             Ok(Self::Multiply(rest.parse()?))
         } else if let Some(rest) = inner.strip_prefix('/') {
-            Ok(Self::Divide(rest.parse()?))
+            let divisor = rest.parse()?;
+            ensure!(divisor != 0, "division by zero in button: {s:?}");
+            Ok(Self::Divide(divisor))
         } else if let Some((a, b)) = inner.split_once("->") {
-            Ok(Self::Replace(a.parse()?, b.parse()?))
+            Ok(Self::Replace(parse_digit(a)?, parse_digit(b)?))
         } else {
-            let n = inner
-                .parse()
-                .with_context(|| format!("invalid button: {s:?}"))?;
+            let n = parse_digit(inner).with_context(|| format!("invalid button: {s:?}"))?;
             Ok(Self::Digit(n))
         }
     }
@@ -50,7 +58,7 @@ impl FromStr for Button {
 
 impl Button {
     #[must_use]
-    pub fn press(self, n: usize) -> usize {
+    fn press(self, n: usize) -> usize {
         match self {
             Self::Digit(a) => n * 10 + a,
             Self::Multiply(a) => n * a,
@@ -121,25 +129,21 @@ fn part1<R: BufRead>(reader: R) -> Result<usize> {
 fn part2<R: BufRead>(reader: R) -> Result<usize> {
     let buttons = parse_buttons(reader)?;
 
-    // BFS over all reachable values <= 9999 starting from 0.
-    let mut visited = [false; 10_000];
+    // Traverse all reachable values <= MAX_VALUE starting from 0.
+    let mut visited = [false; MAX_VALUE + 1];
     visited[0] = true;
-    let mut frontier = vec![0];
+    let mut stack = vec![0];
     let mut sum = 0;
 
-    while !frontier.is_empty() {
-        let mut next_frontier = Vec::new();
-        for val in frontier {
-            for &button in &buttons {
-                let next = button.press(val);
-                if next <= 9999 && !visited[next] {
-                    visited[next] = true;
-                    sum += next;
-                    next_frontier.push(next);
-                }
+    while let Some(val) = stack.pop() {
+        for &button in &buttons {
+            let next = button.press(val);
+            if next <= MAX_VALUE && !visited[next] {
+                visited[next] = true;
+                sum += next;
+                stack.push(next);
             }
         }
-        frontier = next_frontier;
     }
 
     Ok(sum)
