@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Day 7 — Unified Sparse Integer Gauss–Jordan Solution</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --fg: #1f2328;
+      --muted: #59636e;
+      --border: #d0d7de;
+      --surface: #f6f8fa;
+      --accent: #0969da;
+      --warn-bg: #fff8c5;
+      --warn-border: #d4a72c;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1117;
+        --fg: #e6edf3;
+        --muted: #8b949e;
+        --border: #30363d;
+        --surface: #161b22;
+        --accent: #58a6ff;
+        --warn-bg: #2b2310;
+        --warn-border: #9e6a03;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 2rem 1.25rem 4rem;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+    }
+    main {
+      max-width: 880px;
+      margin: 0 auto;
+    }
+    h1, h2, h3 {
+      line-height: 1.25;
+      margin-top: 2rem;
+      margin-bottom: 0.75rem;
+    }
+    h1 {
+      margin-top: 0;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 1.8rem;
+    }
+    h2 {
+      padding-bottom: 0.35rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 1.35rem;
+    }
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+    code, pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.9em;
+    }
+    code {
+      background: var(--surface);
+      padding: 0.15em 0.35em;
+      border-radius: 4px;
+    }
+    pre {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.85rem 1rem;
+      overflow-x: auto;
+    }
+    .callout {
+      background: var(--warn-bg);
+      border-left: 4px solid var(--warn-border);
+      padding: 0.75rem 1rem;
+      border-radius: 4px;
+      margin: 1rem 0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.75rem;
+      text-align: left;
+    }
+    th {
+      background: var(--surface);
+    }
+    .math-block {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.9rem 1.1rem;
+      margin: 1rem 0;
+      overflow-x: auto;
+    }
+    math {
+      font-size: 1.05em;
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Day 7: Unified Sparse Integer Gauss&ndash;Jordan Solution (Part 1 &amp; Part 2)</h1>
+
+  <h2>1. Why Top-Down Lookup Fails for Part 2 (<code>X</code>)</h2>
+  <p>
+    Part 1 resolved <code>SHOVEL</code> by treating instructions as a single-definition map
+    (<code>HashMap&lt;String, String&gt;</code>) and evaluating dependencies top-down. That works when
+    every reachable location has <strong>exactly one</strong> <code>"NAME is ..."</code> definition forming a
+    directed acyclic graph (DAG) rooted at <code>at x,y</code> leaves.
+  </p>
+  <p>Running that same approach for <code>X</code> in <code>input/07.txt</code> immediately fails:</p>
+  <div class="callout">
+    <code>Error: missing instruction for 'BFD'</code>
+  </div>
+
+  <p>Inspecting <code>input/07.txt</code> reveals <strong>three structural differences</strong> around <code>X</code>:</p>
+
+  <ol>
+    <li>
+      <strong>Missing left-hand-side definitions:</strong>
+      <code>X</code> references <code>BFD</code>, which never appears on the left-hand side of any instruction:
+      <pre>X is +108,-361 from BFD
+PGDNWP is +108,-361 from BFD</pre>
+      The same occurs for <code>HNWMTF</code> and <code>DCKGD</code>.
+    </li>
+    <li>
+      <strong>Multiple equations sharing the same left-hand-side name:</strong>
+      Many location names appear on the LHS of multiple instructions, for example:
+      <pre>WMPV is between NPTW and HNWMTF
+WMPV is between PGDNWP and HNWMTF</pre>
+      and:
+      <pre>KGKT is -248,+23 from PQ
+KGKT is -248,+23 from WKTRFC</pre>
+      A <code>HashMap&lt;String, String&gt;</code> keyed by LHS name silently overwrote earlier equations, losing constraints needed to solve the system.
+    </li>
+    <li>
+      <strong>Underdetermined intermediate (&ldquo;nuisance&rdquo;) variables:</strong>
+      Variables such as <code>BFD</code>, <code>WMPV</code>, <code>HNWMTF</code>, <code>KGKT</code>, and <code>DCKGD</code>
+      do <strong>not</strong> have unique coordinates in the input. Instead, pairs of equations share an unknown anchor
+      so that the anchor cancels out when the equations are combined:
+      <div class="math-block">
+        <math display="block">
+          <mtable columnalign="left">
+            <mtr>
+              <mtd>
+                <mi>X</mi><mo>&minus;</mo><mi>BFD</mi><mo>=</mo><mo>(</mo><mn>108</mn><mo>,</mo><mo>&minus;</mo><mn>361</mn><mo>)</mo>
+                <mtext>&nbsp;&nbsp;and&nbsp;&nbsp;</mtext>
+                <mi>PGDNWP</mi><mo>&minus;</mo><mi>BFD</mi><mo>=</mo><mo>(</mo><mn>108</mn><mo>,</mo><mo>&minus;</mo><mn>361</mn><mo>)</mo>
+                <mspace width="0.8em"/><mo>&rArr;</mo><mspace width="0.8em"/>
+                <mi>X</mi><mo>=</mo><mi>PGDNWP</mi>
+              </mtd>
+            </mtr>
+            <mtr>
+              <mtd>
+                <mn>2</mn><mi>WMPV</mi><mo>&minus;</mo><mi>NPTW</mi><mo>&minus;</mo><mi>HNWMTF</mi><mo>=</mo><mn>0</mn>
+                <mtext>&nbsp;&nbsp;and&nbsp;&nbsp;</mtext>
+                <mn>2</mn><mi>WMPV</mi><mo>&minus;</mo><mi>PGDNWP</mi><mo>&minus;</mo><mi>HNWMTF</mi><mo>=</mo><mn>0</mn>
+                <mspace width="0.8em"/><mo>&rArr;</mo><mspace width="0.8em"/>
+                <mi>NPTW</mi><mo>=</mo><mi>PGDNWP</mi>
+              </mtd>
+            </mtr>
+            <mtr>
+              <mtd>
+                <mi>KGKT</mi><mo>&minus;</mo><mi>PQ</mi><mo>=</mo><mo>(</mo><mo>&minus;</mo><mn>248</mn><mo>,</mo><mn>23</mn><mo>)</mo>
+                <mtext>&nbsp;&nbsp;and&nbsp;&nbsp;</mtext>
+                <mi>KGKT</mi><mo>&minus;</mo><mi>WKTRFC</mi><mo>=</mo><mo>(</mo><mo>&minus;</mo><mn>248</mn><mo>,</mo><mn>23</mn><mo>)</mo>
+                <mspace width="0.8em"/><mo>&rArr;</mo><mspace width="0.8em"/>
+                <mi>PQ</mi><mo>=</mo><mi>WKTRFC</mi>
+              </mtd>
+            </mtr>
+            <mtr>
+              <mtd>
+                <mi>HDGW</mi><mo>&minus;</mo><mi>DCKGD</mi><mo>=</mo><mo>(</mo><mo>&minus;</mo><mn>301</mn><mo>,</mo><mo>&minus;</mo><mn>338</mn><mo>)</mo>
+                <mtext>&nbsp;&nbsp;and&nbsp;&nbsp;</mtext>
+                <mi>CH</mi><mo>&minus;</mo><mi>DCKGD</mi><mo>=</mo><mo>(</mo><mo>&minus;</mo><mn>301</mn><mo>,</mo><mo>&minus;</mo><mn>338</mn><mo>)</mo>
+                <mspace width="0.8em"/><mo>&rArr;</mo><mspace width="0.8em"/>
+                <mi>HDGW</mi><mo>=</mo><mi>CH</mi>
+              </mtd>
+            </mtr>
+          </mtable>
+        </math>
+      </div>
+      In fact, the connected component of <code>X</code> in <code>input/07.txt</code> has <code>646</code> equations
+      with full row rank <code>646</code> (0 redundant equations), and <code>596</code> of those lines are strictly
+      required to determine <code>X</code>.
+    </li>
+  </ol>
+
+  <h2>2. Unified Solution: Sparse Integer Gauss&ndash;Jordan Elimination</h2>
+
+  <h3>Encoding Instructions as Linear Equations</h3>
+  <p>
+    There are really <strong>two parallel systems of equations</strong>&mdash;one for
+    <math><mi>x</mi></math>-coordinates and one for <math><mi>y</mi></math>-coordinates&mdash;that share the exact
+    same coefficients on all location variables. Instead of keeping two separate right-hand-side numbers
+    (<code>rhs_x</code>, <code>rhs_y</code>) outside each row&rsquo;s <code>HashMap</code>, the code packs both
+    constant columns inside the same <code>HashMap</code> under two reserved lowercase keys <code>T = "t"</code>
+    (for <math><mi>x</mi></math>) and <code>U = "u"</code> (for <math><mi>y</mi></math>), which cannot collide with
+    uppercase location names.
+  </p>
+
+  <div class="callout">
+    <strong>What does <math><mo>(</mo><mi>T</mi><mo>,</mo><mi>U</mi><mo>)</mo><mo>&equiv;</mo><mo>(</mo><mo>&minus;</mo><mn>1</mn><mo>,</mo><mo>&minus;</mo><mn>1</mn><mo>)</mo></math> mean?</strong>
+    <p style="margin: 0.4rem 0 0;">
+      The symbol <math><mo>&equiv;</mo></math> means <em>&ldquo;is defined as&rdquo;</em> or
+      <em>&ldquo;is identically equal to&rdquo;</em> (a fixed constant identity rather than an equation to solve for
+      <math><mi>T</mi></math> or <math><mi>U</mi></math>). Here it means <math><mi>T</mi><mo>&equiv;</mo><mo>&minus;</mo><mn>1</mn></math>
+      in the <math><mi>x</mi></math>-equations and <math><mi>U</mi><mo>&equiv;</mo><mo>&minus;</mo><mn>1</mn></math>
+      in the <math><mi>y</mi></math>-equations.
+    </p>
+    <p style="margin: 0.4rem 0 0;">
+      Normally, moving everything to the left-hand side of <code>Z is at 100,200</code> gives
+      <math><mi>Z</mi><mo>&minus;</mo><mn>100</mn><mo>=</mo><mn>0</mn></math> (for <math><mi>x</mi></math>) and
+      <math><mi>Z</mi><mo>&minus;</mo><mn>200</mn><mo>=</mo><mn>0</mn></math> (for <math><mi>y</mi></math>).
+      By storing <strong>positive</strong> <code>100</code> under <code>T</code> and <code>200</code> under <code>U</code>:
+    </p>
+    <div class="math-block" style="margin: 0.5rem 0;">
+      <math display="block">
+        <mn>1</mn><mo>&middot;</mo><mi>Z</mi><mo>+</mo><mn>100</mn><mo>&middot;</mo><mi>T</mi><mo>=</mo><mn>0</mn>
+        <mspace width="0.8em"/><mover><mo>&Longleftrightarrow;</mo><mrow><mi>T</mi><mo>&equiv;</mo><mo>&minus;</mo><mn>1</mn></mrow></mover><mspace width="0.8em"/>
+        <mi>Z</mi><mo>&minus;</mo><mn>100</mn><mo>=</mo><mn>0</mn>
+        <mspace width="0.8em"/><mo>&rArr;</mo><mspace width="0.8em"/>
+        <mi>Z</mi><mo>=</mo><mn>100</mn>
+      </math>
+    </div>
+    <p style="margin: 0.4rem 0 0;">
+      When a row finishes elimination as
+      <math><mi>a</mi><mo>&middot;</mo><mi>Z</mi><mo>+</mo><mi>b</mi><mo>&middot;</mo><mi>T</mi><mo>=</mo><mn>0</mn></math>,
+      substituting <math><mi>T</mi><mo>&equiv;</mo><mo>&minus;</mo><mn>1</mn></math> yields
+      <math><mi>a</mi><mo>&middot;</mo><mi>Z</mi><mo>&minus;</mo><mi>b</mi><mo>=</mo><mn>0</mn></math>, so
+      <math><mi>Z</mi><mo>=</mo><mfrac><mi>b</mi><mi>a</mi></mfrac><mo>=</mo><mfrac><mrow><mtext>eq</mtext><mo>[</mo><mi>T</mi><mo>]</mo></mrow><mrow><mtext>eq</mtext><mo>[</mo><mi>Z</mi><mo>]</mo></mrow></mfrac></math>
+      directly without needing a minus sign at the end.
+    </p>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Instruction Form</th>
+        <th><math><mi>x</mi></math>-Equation (<math><mi>T</mi><mo>&equiv;</mo><mo>&minus;</mo><mn>1</mn></math>)</th>
+        <th><math><mi>y</mi></math>-Equation (<math><mi>U</mi><mo>&equiv;</mo><mo>&minus;</mo><mn>1</mn></math>)</th>
+        <th>Stored Sparse Row</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>Z is at cx,cy</code></td>
+        <td>
+          <math>
+            <mi>Z</mi><mo>+</mo><msub><mi>c</mi><mi>x</mi></msub><mi>T</mi><mo>=</mo><mn>0</mn>
+          </math>
+        </td>
+        <td>
+          <math>
+            <mi>Z</mi><mo>+</mo><msub><mi>c</mi><mi>y</mi></msub><mi>U</mi><mo>=</mo><mn>0</mn>
+          </math>
+        </td>
+        <td><code>{ Z: 1, T: cx, U: cy }</code></td>
+      </tr>
+      <tr>
+        <td><code>Z is dx,dy from A</code></td>
+        <td>
+          <math>
+            <mi>Z</mi><mo>&minus;</mo><mi>A</mi><mo>+</mo><msub><mi>d</mi><mi>x</mi></msub><mi>T</mi><mo>=</mo><mn>0</mn>
+          </math>
+        </td>
+        <td>
+          <math>
+            <mi>Z</mi><mo>&minus;</mo><mi>A</mi><mo>+</mo><msub><mi>d</mi><mi>y</mi></msub><mi>U</mi><mo>=</mo><mn>0</mn>
+          </math>
+        </td>
+        <td><code>{ Z: 1, A: -1, T: dx, U: dy }</code></td>
+      </tr>
+      <tr>
+        <td><code>Z is between A and B</code></td>
+        <td>
+          <math>
+            <mn>2</mn><mi>Z</mi><mo>&minus;</mo><mi>A</mi><mo>&minus;</mo><mi>B</mi><mo>=</mo><mn>0</mn>
+          </math>
+        </td>
+        <td>
+          <math>
+            <mn>2</mn><mi>Z</mi><mo>&minus;</mo><mi>A</mi><mo>&minus;</mo><mi>B</mi><mo>=</mo><mn>0</mn>
+          </math>
+        </td>
+        <td><code>{ Z: 2, A: -1, B: -1 }</code></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p>
+    This single representation solves <strong>both</strong> Part 1 (<code>SHOVEL</code>) and Part 2 (<code>X</code>)
+    uniformly without needing separate DFS or dense-matrix solvers.
+  </p>
+
+  <h3>Algorithm</h3>
+  <ol>
+    <li>
+      <strong>Build the sparse system (<code>build_system</code>):</strong>
+      <ul>
+        <li><code>rows[i]</code> is a <code>HashMap&lt;&amp;str, i128&gt;</code> holding only nonzero coefficients of equation <code>i</code> (plus <code>T</code> and <code>U</code>).</li>
+        <li><code>columns[var]</code> is a <code>Vec&lt;usize&gt;</code> indexing all row indices containing location variable <code>var</code>. (<code>T</code> and <code>U</code> are omitted from <code>columns</code> so they are never pivoted on.)</li>
+      </ul>
+    </li>
+    <li>
+      <strong>Sparse, fraction-free Gauss&ndash;Jordan elimination (<code>eliminate</code>):</strong>
+      For each variable <code>id</code> in <code>columns</code>:
+      <ol>
+        <li>
+          <strong>Pivot selection:</strong> Find the first row <code>from</code> in <code>columns[id]</code>
+          not yet marked as a pivot row that still contains <code>id</code>. If none exists, <code>id</code> is a
+          <strong>free variable</strong> and is skipped.
+        </li>
+        <li>
+          <strong>Eliminate from all other rows (RREF):</strong> Mark <code>from</code> as used and remove all
+          other entries from <code>columns[id]</code> (leaving only <code>[from]</code>). For every other row
+          <code>other</code> still containing <code>id</code> (including earlier pivot rows):
+          <div class="math-block">
+            <math display="block">
+              <msub><mtext>row</mtext><mtext>other</mtext></msub>
+              <mo>&larr;</mo>
+              <mi>p</mi><mo>&middot;</mo><msub><mtext>row</mtext><mtext>other</mtext></msub>
+              <mo>&minus;</mo>
+              <mi>c</mi><mo>&middot;</mo><msub><mtext>row</mtext><mtext>from</mtext></msub>
+              <mspace width="1.2em"/>
+              <mtext>where&nbsp;</mtext>
+              <mi>p</mi><mo>=</mo><msub><mtext>row</mtext><mtext>from</mtext></msub><mo>[</mo><mi>id</mi><mo>]</mo>
+              <mo>,</mo><mspace width="0.5em"/>
+              <mi>c</mi><mo>=</mo><msub><mtext>row</mtext><mtext>other</mtext></msub><mo>[</mo><mi>id</mi><mo>]</mo>
+            </math>
+          </div>
+          Because this scales with integer multiplication instead of dividing by <math><mi>p</mi></math>, no
+          rational/fraction type is needed.
+        </li>
+        <li>
+          <strong>Track fill-in, prune zeros, and normalize by GCD:</strong> Any newly introduced nonzero variable
+          is appended to <code>columns[col]</code>, zero entries are removed, and all entries in
+          <code>other</code> are divided by:
+          <div class="math-block">
+            <math display="block">
+              <mi>g</mi><mo>=</mo>
+              <munder><mi>gcd</mi><mrow><mi>v</mi><mo>&isin;</mo><msub><mtext>row</mtext><mtext>other</mtext></msub></mrow></munder>
+              <mo>(</mo><mo>|</mo><mi>v</mi><mo>|</mo><mo>)</mo>
+            </math>
+          </div>
+          keeping intermediate <code>i128</code> coefficients small.
+        </li>
+      </ol>
+    </li>
+    <li>
+      <strong>Read out the target coordinates (<code>resolve_target</code>):</strong>
+      For any uniquely determined variable <code>target</code>, <code>columns[target]</code> holds a single row
+      <code>eq</code> whose only remaining keys are <code>target</code>, <code>T</code>, and <code>U</code>
+      (all other pivot and free variables have cancelled out):
+      <div class="math-block">
+        <math display="block">
+          <msup><mi>x</mi><mo>*</mo></msup>
+          <mo>=</mo>
+          <mfrac>
+            <mrow><mtext>eq</mtext><mo>[</mo><mi>T</mi><mo>]</mo></mrow>
+            <mrow><mtext>eq</mtext><mo>[</mo><mi>target</mi><mo>]</mo></mrow>
+          </mfrac>
+          <mspace width="1.5em"/>
+          <msup><mi>y</mi><mo>*</mo></msup>
+          <mo>=</mo>
+          <mfrac>
+            <mrow><mtext>eq</mtext><mo>[</mo><mi>U</mi><mo>]</mo></mrow>
+            <mrow><mtext>eq</mtext><mo>[</mo><mi>target</mi><mo>]</mo></mrow>
+          </mfrac>
+        </math>
+      </div>
+      (Defaulting missing <code>T</code>/<code>U</code> entries to <math><mn>0</mn></math>, and verifying no free
+      variables remain and the division is exact.)
+    </li>
+  </ol>
+
+  <h2>3. Implementation Notes (<code>src/bin/07.rs</code>, branch <code>day07-part2</code>)</h2>
+  <ul>
+    <li><strong>Unified solver:</strong> Both <code>part1</code> (<code>"SHOVEL"</code>) and <code>part2</code> (<code>"X"</code>) call <code>resolve_target</code>, using only <code>std::collections::HashMap</code>, <code>std::mem::take</code>, and <code>anyhow</code>.</li>
+    <li>
+      <strong>Unit tests:</strong>
+      <ul>
+        <li><code>test_part1</code> and <code>test_example_locations</code> verify all resolvable example locations (<code>A</code>&ndash;<code>F</code>, <code>SHOVEL</code>), while ignoring the disconnected <code>G is +0,-0 from H</code>.</li>
+        <li><code>test_part1_with_input</code> verifies Part 1 on <code>input/07.txt</code> (<code>10976,14391</code>).</li>
+        <li><code>test_part2_underdetermined_intermediates</code> verifies <code>"X"</code> resolves when intermediate anchors (<code>U</code>, <code>M</code>, <code>V</code>) are underdetermined.</li>
+      </ul>
+    </li>
+    <li><strong>Measured results on <code>input/07.txt</code> (<code>--release</code>):</strong> Part 1 = <code>10976,14391</code> (~<code>2.54 ms</code>), Part 2 = <code>14912,13324</code> (~<code>2.51 ms</code>).</li>
+  </ul>
+
+  <h2>4. References</h2>
+  <ul>
+    <li>Inspired by <a href="https://github.com/maneatingape/advent-of-code-rust/blob/main/src/year2026/day07.rs">maneatingape/advent-of-code-rust (<code>src/year2026/day07.rs</code>)</a></li>
+    <li><a href="https://en.wikipedia.org/wiki/System_of_linear_equations">System of linear equations</a></li>
+    <li><a href="https://en.wikipedia.org/wiki/Gaussian_elimination">Gaussian / Gauss&ndash;Jordan elimination</a></li>
+    <li><a href="https://en.wikipedia.org/wiki/Row_echelon_form">Row echelon form (RREF)</a></li>
+    <li><a href="https://en.wikipedia.org/wiki/Pivot_element">Pivot element</a></li>
+    <li><a href="https://en.wikipedia.org/wiki/Euclidean_algorithm">Euclidean algorithm (GCD)</a></li>
+  </ul>
+</main>
+</body>
+</html>

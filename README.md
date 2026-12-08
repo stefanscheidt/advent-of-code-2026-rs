@@ -48,4 +48,4 @@ Run `just` to list all available recipes.
 - `src/bin/XX.rs` — daily solutions and unit tests
 - `src/lib.rs` — shared helpers across days
 - `input/XX.txt` — puzzle inputs (gitignored)
-- `puzzles/` — optional local puzzle descriptions (gitignored)
+- `notes/` — HTML notes documenting solution approaches and underlying math

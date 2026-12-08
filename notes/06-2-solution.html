@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 6 Part 2 — Grid Reconstruction &amp; Orientation Visualizer</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --pink: #ec4899;
+      --purple: #a855f7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.45rem;
+    }
+    .subtitle {
+      color: var(--muted);
+      margin: 0 0 16px;
+      font-size: 0.95rem;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 16px;
+    }
+    button {
+      background: #2563eb;
+      color: white;
+      border: none;
+      border-radius: 7px;
+      padding: 8px 14px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { background: #1d4ed8; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.secondary { background: #334155; }
+    button.secondary:hover:not(:disabled) { background: #475569; }
+    .step-info {
+      margin-left: auto;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    .step-banner {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+    }
+    .step-title {
+      font-weight: 700;
+      font-size: 1.05rem;
+      margin-bottom: 4px;
+      color: var(--accent);
+    }
+    .step-desc {
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+    .grid-layout {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 900px) {
+      .grid-layout { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 1rem;
+      color: var(--muted);
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    svg {
+      width: 100%;
+      height: auto;
+      display: block;
+      background: #0b1220;
+      border-radius: 8px;
+      border: 1px solid #1e293b;
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 12px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .transforms-box {
+      margin-top: 16px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .transforms-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .transform-item {
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+    }
+    .transform-item.match {
+      border-color: var(--green);
+      background: rgba(34, 197, 94, 0.12);
+    }
+    .transform-item.active {
+      border-color: var(--amber);
+    }
+    code {
+      background: #0b1220;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.9em;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Day 6 Part 2: Corner-First Grid Reconstruction &amp; Orientation</h1>
+    <p class="subtitle">
+      Reconstructs a 4×4 scrambled grid once in canonical <code>(r, c)</code> coordinates, then tests the 8 square symmetries against reference coordinates for nodes <strong>1</strong>, <strong>2</strong>, and <strong>3</strong>.
+    </p>
+
+    <div class="controls">
+      <button id="resetBtn" class="secondary">Reset</button>
+      <button id="prevBtn" class="secondary">← Prev</button>
+      <button id="nextBtn">Next →</button>
+      <button id="playBtn" class="secondary">Auto Play</button>
+      <div class="step-info" id="stepCounter">Step 0 / 0</div>
+    </div>
+
+    <div class="step-banner">
+      <div class="step-title" id="stepTitle"></div>
+      <div class="step-desc" id="stepDesc"></div>
+    </div>
+
+    <div class="grid-layout">
+      <div class="card">
+        <h2>
+          <span>1. Input Adjacency Graph (Tangled IDs)</span>
+          <span style="font-size:0.8rem;font-weight:400;">Edges from input</span>
+        </h2>
+        <svg id="graphSvg" viewBox="0 0 460 400"></svg>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>2. Canonical Local Grid <code>(r, c)</code></span>
+          <span id="gridDim" style="font-size:0.8rem;font-weight:400;"></span>
+        </h2>
+        <svg id="gridSvg" viewBox="0 0 460 400"></svg>
+      </div>
+    </div>
+
+    <div class="legend">
+      <div class="legend-item"><span class="dot" style="background:#334155;"></span>Unplaced</div>
+      <div class="legend-item"><span class="dot" style="background:#f59e0b;"></span>Parent / Anchor cell(s) being inspected</div>
+      <div class="legend-item"><span class="dot" style="background:#ec4899;"></span>Newly placed node in this step</div>
+      <div class="legend-item"><span class="dot" style="background:#22c55e;"></span>Already placed</div>
+      <div class="legend-item"><span class="dot" style="background:#a855f7;"></span>Reference node (1, 2, or 3)</div>
+    </div>
+
+    <div class="transforms-box" id="transformsBox">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <strong>3. Checking the 8 Dihedral Symmetries (4 rotations × 2 reflections)</strong>
+        <span id="targetSpec" style="color:var(--muted);font-size:0.85rem;"></span>
+      </div>
+      <div class="transforms-grid" id="transformsGrid"></div>
+    </div>
+  </div>
+
+  <script>
+    // True hidden 4x4 layout with scrambled IDs (includes 1, 2, 3, and target 7)
+    // Placed so that after a rotation+flip+translation:
+    //   1 -> (10, 20), 2 -> (13, 21), 3 -> (11, 23), target node 7 -> ?
+    const TRUE_GRID = [
+      [14,  2, 11,  8],
+      [ 5, 16,  3, 12],
+      [ 9,  7, 15,  4],
+      [ 1, 13,  6, 10],
+    ];
+    const ROWS = TRUE_GRID.length;
+    const COLS = TRUE_GRID[0].length;
+
+    // Build adjacency map from TRUE_GRID
+    const adj = new Map();
+    const allIds = [];
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const id = TRUE_GRID[r][c];
+        allIds.push(id);
+        adj.set(id, new Set());
+      }
+    }
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const id = TRUE_GRID[r][c];
+        for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+          const nr = r + dr, nc = c + dc;
+          if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
+            adj.get(id).add(TRUE_GRID[nr][nc]);
+          }
+        }
+      }
+    }
+    allIds.sort((a, b) => a - b);
+
+    // Choose a real transform from TRUE_GRID to world coordinates to generate reference points for 1, 2, 3
+    // World transform: (r, c) -> (10 + c, 20 + (3 - r))  (90-deg rotation)
+    const worldPos = new Map();
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        worldPos.set(TRUE_GRID[r][c], [10 + c, 20 + (3 - r)]);
+      }
+    }
+    const REF_TARGETS = {
+      1: worldPos.get(1),
+      2: worldPos.get(2),
+      3: worldPos.get(3),
+    };
+    const QUERY_ID = 7;
+
+    // Generate deterministic algorithm steps starting from a corner node (degree 2)
+    function buildSteps() {
+      const steps = [];
+      const placed = new Map(); // id -> [r, c]
+      const grid = new Map();   // "r,c" -> id
+
+      const snapshot = (title, desc, anchors = [], newly = [], phase = 'build', symIndex = -1) => {
+        steps.push({
+          title,
+          desc,
+          placed: new Map(placed),
+          grid: new Map(grid),
+          anchors: [...anchors],
+          newly: [...newly],
+          phase,
+          symIndex,
+        });
+      };
+
+      const place = (id, r, c) => {
+        placed.set(id, [r, c]);
+        grid.set(`${r},${c}`, id);
+      };
+
+      const unplacedNeighbors = (id) =>
+        [...adj.get(id)].filter((n) => !placed.has(n));
+
+      const commonUnplaced = (idA, idB) => {
+        const setB = new Set(unplacedNeighbors(idB));
+        return unplacedNeighbors(idA).filter((n) => setB.has(n));
+      };
+
+      snapshot(
+        'Step 0: Start with the adjacency map',
+        'We have only the undirected neighbor lists (no coordinates). Degree-2 nodes are corners, degree-3 are edges, and degree-4 are interior nodes.'
+      );
+
+      // Pick first corner node (degree 2)
+      const corner = allIds.find((id) => adj.get(id).size === 2);
+      place(corner, 0, 0);
+      snapshot(
+        `Place a corner node (${corner}) at (0, 0)`,
+        `Node ${corner} has degree 2, so it must be a corner. Place it at local coordinate (0, 0).`,
+        [],
+        [corner]
+      );
+
+      const [nDown, nRight] = [...adj.get(corner)];
+      place(nDown, 1, 0);
+      place(nRight, 0, 1);
+      snapshot(
+        `Place ${corner}'s two neighbors at (1, 0) and (0, 1)`,
+        `A corner's two neighbors are guaranteed to be perpendicular. Place ${nDown} at (1, 0) and ${nRight} at (0, 1). Any flip/rotation choice here is resolved later.`,
+        [corner],
+        [nDown, nRight]
+      );
+
+      const [n11] = commonUnplaced(nDown, nRight);
+      place(n11, 1, 1);
+      snapshot(
+        `Complete the first square: place ${n11} at (1, 1)`,
+        `Nodes ${nDown} (1, 0) and ${nRight} (0, 1) share one unplaced neighbor: ${n11}. It must sit at (1, 1).`,
+        [nDown, nRight],
+        [n11]
+      );
+
+      // Extend rows 0 and 1 horizontally
+      let width = 2;
+      while (true) {
+        const topId = grid.get(`0,${width - 1}`);
+        const botId = grid.get(`1,${width - 1}`);
+        const nextTop = unplacedNeighbors(topId);
+        if (nextTop.length === 0) {
+          snapshot(
+            `Row 0 finished (width = ${width})`,
+            `Node ${topId} at (0, ${width - 1}) has no unplaced neighbors, so we reached the top-right corner. Grid width is ${width}.`,
+            [topId],
+            []
+          );
+          break;
+        }
+        const newTop = nextTop[0];
+        place(newTop, 0, width);
+        snapshot(
+          `Extend row 0: place ${newTop} at (0, ${width})`,
+          `Node ${topId} at (0, ${width - 1}) has only one unplaced neighbor (${newTop}), so it must be at (0, ${width}).`,
+          [topId],
+          [newTop]
+        );
+
+        const [newBot] = commonUnplaced(newTop, botId);
+        place(newBot, 1, width);
+        snapshot(
+          `Complete square below: place ${newBot} at (1, ${width})`,
+          `Nodes ${newTop} (0, ${width}) and ${botId} (1, ${width - 1}) share unplaced neighbor ${newBot} → (1, ${width}).`,
+          [newTop, botId],
+          [newBot]
+        );
+        width++;
+      }
+
+      // Fill remaining rows r >= 2
+      let r = 2;
+      while (true) {
+        const aboveLeft = grid.get(`${r - 1},0`);
+        const nextLeft = unplacedNeighbors(aboveLeft);
+        if (nextLeft.length === 0) {
+          snapshot(
+            `All ${r} rows complete!`,
+            `Node ${aboveLeft} at (${r - 1}, 0) has no unplaced neighbors, so the entire ${r}×${width} local grid is reconstructed.`,
+            [aboveLeft],
+            []
+          );
+          break;
+        }
+        const rowStart = nextLeft[0];
+        place(rowStart, r, 0);
+        snapshot(
+          `Start row ${r}: place ${rowStart} at (${r}, 0)`,
+          `Left-edge node ${aboveLeft} at (${r - 1}, 0) has one unplaced neighbor (${rowStart}) → (${r}, 0).`,
+          [aboveLeft],
+          [rowStart]
+        );
+
+        const rowPlaced = [];
+        for (let c = 1; c < width; c++) {
+          const up = grid.get(`${r - 1},${c}`);
+          const left = grid.get(`${r},${c - 1}`);
+          const [cell] = commonUnplaced(up, left);
+          place(cell, r, c);
+          rowPlaced.push(cell);
+        }
+        snapshot(
+          `Fill row ${r} columns 1..${width - 1}`,
+          `For each c = 1..${width - 1}, (${r}, c) is uniquely forced as the common unplaced neighbor of (${r - 1}, c) and (${r}, c - 1): placed ${rowPlaced.join(', ')}.`,
+          [rowStart],
+          rowPlaced
+        );
+        r++;
+      }
+
+      // Symmetry matching phase
+      for (let i = 0; i < SYMMETRIES.length; i++) {
+        const sym = SYMMETRIES[i];
+        const p1 = sym.fn(...placed.get(1));
+        const dx = REF_TARGETS[1][0] - p1[0];
+        const dy = REF_TARGETS[1][1] - p1[1];
+        const p2 = sym.fn(...placed.get(2));
+        const p3 = sym.fn(...placed.get(3));
+        const m2 = [p2[0] + dx, p2[1] + dy];
+        const m3 = [p3[0] + dx, p3[1] + dy];
+        const ok =
+          m2[0] === REF_TARGETS[2][0] && m2[1] === REF_TARGETS[2][1] &&
+          m3[0] === REF_TARGETS[3][0] && m3[1] === REF_TARGETS[3][1];
+
+        const q = sym.fn(...placed.get(QUERY_ID));
+        const qWorld = [q[0] + dx, q[1] + dy];
+
+        snapshot(
+          ok
+            ? `Orientation match found (#${i + 1}: ${sym.name})!`
+            : `Test symmetry #${i + 1}: ${sym.name}`,
+          ok
+            ? `Anchoring node 1 at (${REF_TARGETS[1]}) gives offset (${dx}, ${dy}). Nodes 2 → (${m2}) and 3 → (${m3}) both match! Target node ${QUERY_ID} lands at (${qWorld}).`
+            : `Anchoring node 1 at (${REF_TARGETS[1]}) gives offset (${dx}, ${dy}). That sends node 2 → (${m2}) [want (${REF_TARGETS[2]})] and node 3 → (${m3}) [want (${REF_TARGETS[3]})] — mismatch.`,
+          [],
+          ok ? [1, 2, 3, QUERY_ID] : [1, 2, 3],
+          'sym',
+          i
+        );
+        if (ok) break;
+      }
+
+      return steps;
+    }
+
+    const SYMMETRIES = [
+      { name: '(r, c) → (r, c)',   fn: (r, c) => [r, c] },
+      { name: '(r, c) → (-c, r)',  fn: (r, c) => [-c, r] },
+      { name: '(r, c) → (-r, -c)', fn: (r, c) => [-r, -c] },
+      { name: '(r, c) → (c, -r)',  fn: (r, c) => [c, -r] },
+      { name: '(r, c) → (-r, c)',  fn: (r, c) => [-r, c] },
+      { name: '(r, c) → (c, r)',   fn: (r, c) => [c, r] },
+      { name: '(r, c) → (r, -c)',  fn: (r, c) => [r, -c] },
+      { name: '(r, c) → (-c, -r)', fn: (r, c) => [-c, -r] },
+    ];
+
+    const steps = buildSteps();
+    let currentStep = 0;
+    let timer = null;
+
+    // Circle layout positions for the tangled graph SVG
+    const circlePos = new Map();
+    const cx = 230, cy = 200, radius = 152;
+    allIds.forEach((id, idx) => {
+      const angle = (idx / allIds.length) * Math.PI * 2 - Math.PI / 2;
+      circlePos.set(id, [cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius]);
+    });
+
+    function nodeColor(id, step) {
+      if (step.newly.includes(id)) return '#ec4899';
+      if (step.anchors.includes(id)) return '#f59e0b';
+      if (step.placed.has(id)) {
+        if (step.phase === 'sym' && (id === 1 || id === 2 || id === 3)) return '#a855f7';
+        return '#22c55e';
+      }
+      return '#334155';
+    }
+
+    function renderGraph(step) {
+      const svg = document.getElementById('graphSvg');
+      let html = '';
+
+      // Draw edges
+      for (const id of allIds) {
+        const [x1, y1] = circlePos.get(id);
+        for (const nb of adj.get(id)) {
+          if (nb < id) continue;
+          const [x2, y2] = circlePos.get(nb);
+          const highlighted =
+            (step.anchors.includes(id) && step.newly.includes(nb)) ||
+            (step.anchors.includes(nb) && step.newly.includes(id));
+          const bothPlaced = step.placed.has(id) && step.placed.has(nb);
+          const stroke = highlighted
+            ? '#ec4899'
+            : bothPlaced
+              ? 'rgba(34, 197, 94, 0.45)'
+              : 'rgba(148, 163, 184, 0.22)';
+          const width = highlighted ? 2.5 : 1.3;
+          html += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="${width}" />`;
+        }
+      }
+
+      // Draw nodes
+      for (const id of allIds) {
+        const [x, y] = circlePos.get(id);
+        const fill = nodeColor(id, step);
+        const isRef = id === 1 || id === 2 || id === 3;
+        const ring = isRef ? `<circle cx="${x}" cy="${y}" r="18" fill="none" stroke="#a855f7" stroke-width="1.5" stroke-dasharray="3 2" />` : '';
+        html += ring;
+        html += `<circle cx="${x}" cy="${y}" r="14" fill="${fill}" stroke="#0f172a" stroke-width="2" />`;
+        html += `<text x="${x}" y="${y + 4}" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="700">${id}</text>`;
+      }
+
+      svg.innerHTML = html;
+    }
+
+    function renderGrid(step) {
+      const svg = document.getElementById('gridSvg');
+      const padX = 85, padY = 65, cell = 84;
+      let html = '';
+
+      // Axis labels
+      for (let c = 0; c < COLS; c++) {
+        html += `<text x="${padX + c * cell}" y="${padY - 34}" text-anchor="middle" fill="#64748b" font-size="11">c=${c}</text>`;
+      }
+      for (let r = 0; r < ROWS; r++) {
+        html += `<text x="${padX - 42}" y="${padY + r * cell + 4}" text-anchor="middle" fill="#64748b" font-size="11">r=${r}</text>`;
+      }
+
+      // Faint template grid slots
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const x = padX + c * cell;
+          const y = padY + r * cell;
+          if (c + 1 < COLS) {
+            const hasRight = step.grid.has(`${r},${c}`) && step.grid.has(`${r},${c + 1}`);
+            html += `<line x1="${x}" y1="${y}" x2="${x + cell}" y2="${y}" stroke="${hasRight ? '#475569' : '#1e293b'}" stroke-width="${hasRight ? 3 : 1.5}" ${hasRight ? '' : 'stroke-dasharray="4 4"'} />`;
+          }
+          if (r + 1 < ROWS) {
+            const hasDown = step.grid.has(`${r},${c}`) && step.grid.has(`${r + 1},${c}`);
+            html += `<line x1="${x}" y1="${y}" x2="${x}" y2="${y + cell}" stroke="${hasDown ? '#475569' : '#1e293b'}" stroke-width="${hasDown ? 3 : 1.5}" ${hasDown ? '' : 'stroke-dasharray="4 4"'} />`;
+          }
+          if (!step.grid.has(`${r},${c}`)) {
+            html += `<circle cx="${x}" cy="${y}" r="18" fill="#0f172a" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="3 3" />`;
+          }
+        }
+      }
+
+      // Highlight edges from anchors to newly placed
+      for (const a of step.anchors) {
+        if (!step.placed.has(a)) continue;
+        const [ar, ac] = step.placed.get(a);
+        for (const n of step.newly) {
+          if (!step.placed.has(n) || !adj.get(a).has(n)) continue;
+          const [nr, nc] = step.placed.get(n);
+          html += `<line x1="${padX + ac * cell}" y1="${padY + ar * cell}" x2="${padX + nc * cell}" y2="${padY + nr * cell}" stroke="#ec4899" stroke-width="3.5" />`;
+        }
+      }
+
+      // Draw placed cells
+      for (const [id, [r, c]] of step.placed.entries()) {
+        const x = padX + c * cell;
+        const y = padY + r * cell;
+        const fill = nodeColor(id, step);
+        html += `<circle cx="${x}" cy="${y}" r="20" fill="${fill}" stroke="#0f172a" stroke-width="2.5" />`;
+        html += `<text x="${x}" y="${y + 4}" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">${id}</text>`;
+      }
+
+      svg.innerHTML = html;
+      document.getElementById('gridDim').textContent = `${step.placed.size} / ${allIds.length} placed`;
+    }
+
+    function renderTransforms(step) {
+      document.getElementById('targetSpec').textContent =
+        `Targets: 1→(${REF_TARGETS[1]}), 2→(${REF_TARGETS[2]}), 3→(${REF_TARGETS[3]}) | Find node ${QUERY_ID}`;
+
+      const container = document.getElementById('transformsGrid');
+      const finalPlaced = step.placed;
+      if (finalPlaced.size < allIds.length) {
+        container.innerHTML = '<div style="color:var(--muted);font-size:0.88rem;">Finish reconstructing the canonical grid first to test the 8 symmetries.</div>';
+        return;
+      }
+
+      container.innerHTML = SYMMETRIES.map((sym, idx) => {
+        const p1 = sym.fn(...finalPlaced.get(1));
+        const dx = REF_TARGETS[1][0] - p1[0];
+        const dy = REF_TARGETS[1][1] - p1[1];
+        const p2 = sym.fn(...finalPlaced.get(2));
+        const p3 = sym.fn(...finalPlaced.get(3));
+        const m2 = [p2[0] + dx, p2[1] + dy];
+        const m3 = [p3[0] + dx, p3[1] + dy];
+        const ok =
+          m2[0] === REF_TARGETS[2][0] && m2[1] === REF_TARGETS[2][1] &&
+          m3[0] === REF_TARGETS[3][0] && m3[1] === REF_TARGETS[3][1];
+        const q = sym.fn(...finalPlaced.get(QUERY_ID));
+        const qWorld = [q[0] + dx, q[1] + dy];
+
+        const active = step.symIndex === idx;
+        const shown = step.symIndex >= idx;
+        const cls = ok && shown ? 'transform-item match' : active ? 'transform-item active' : 'transform-item';
+        const status = !shown
+          ? 'pending...'
+          : ok
+            ? `MATCH! node ${QUERY_ID} → (${qWorld})`
+            : `2→(${m2}), 3→(${m3}) ✗`;
+        return `<div class="${cls}"><div><strong>#${idx + 1}</strong> ${sym.name}</div><div style="color:${ok && shown ? '#4ade80' : '#94a3b8'};margin-top:3px;">${status}</div></div>`;
+      }).join('');
+    }
+
+    function render() {
+      const step = steps[currentStep];
+      document.getElementById('stepCounter').textContent = `Step ${currentStep} / ${steps.length - 1}`;
+      document.getElementById('stepTitle').textContent = step.title;
+      document.getElementById('stepDesc').textContent = step.desc;
+      document.getElementById('prevBtn').disabled = currentStep === 0;
+      document.getElementById('nextBtn').disabled = currentStep === steps.length - 1;
+      document.getElementById('resetBtn').disabled = currentStep === 0;
+
+      renderGraph(step);
+      renderGrid(step);
+      renderTransforms(step);
+    }
+
+    document.getElementById('prevBtn').addEventListener('click', () => {
+      if (currentStep > 0) { currentStep--; render(); }
+    });
+    document.getElementById('nextBtn').addEventListener('click', () => {
+      if (currentStep < steps.length - 1) { currentStep++; render(); }
+    });
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      stopPlay();
+      currentStep = 0;
+      render();
+    });
+
+    function stopPlay() {
+      if (timer !== null) {
+        clearInterval(timer);
+        timer = null;
+        document.getElementById('playBtn').textContent = 'Auto Play';
+      }
+    }
+
+    document.getElementById('playBtn').addEventListener('click', () => {
+      if (timer !== null) {
+        stopPlay();
+      } else {
+        if (currentStep === steps.length - 1) currentStep = 0;
+        document.getElementById('playBtn').textContent = 'Pause';
+        timer = setInterval(() => {
+          if (currentStep < steps.length - 1) {
+            currentStep++;
+            render();
+          } else {
+            stopPlay();
+          }
+        }, 1200);
+      }
+    });
+
+    render();
+  </script>
+</body>
+</html>

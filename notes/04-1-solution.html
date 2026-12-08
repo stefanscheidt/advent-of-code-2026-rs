@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Day 4 Part 1 — Solution Plan</title>
+  <style>
+    :root {
+      --bg: #fdfdfd;
+      --fg: #1f2328;
+      --muted: #57606a;
+      --border: #d0d7de;
+      --card: #f6f8fa;
+      --accent: #0969da;
+      --code-bg: #f0f3f6;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1117;
+        --fg: #e6edf3;
+        --muted: #8b949e;
+        --border: #30363d;
+        --card: #161b22;
+        --accent: #58a6ff;
+        --code-bg: #1f242c;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 2.5rem 1.25rem;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      line-height: 1.65;
+    }
+    main {
+      max-width: 820px;
+      margin: 0 auto;
+    }
+    h1 {
+      font-size: 1.85rem;
+      margin-top: 0;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--border);
+    }
+    h2 {
+      font-size: 1.3rem;
+      margin-top: 2rem;
+      color: var(--accent);
+    }
+    h3 {
+      font-size: 1.08rem;
+      margin-top: 1.35rem;
+      margin-bottom: 0.4rem;
+    }
+    .callout {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 6px;
+      padding: 0.85rem 1.1rem;
+      margin: 1rem 0;
+    }
+    .math-block {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.9rem 1.1rem;
+      margin: 0.9rem 0;
+      overflow-x: auto;
+      text-align: center;
+      font-size: 1.08rem;
+    }
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.9rem 1.1rem;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.92rem;
+      line-height: 1.5;
+    }
+    code {
+      background: var(--code-bg);
+      padding: 0.12rem 0.35rem;
+      border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.9em;
+    }
+    math {
+      font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", serif;
+    }
+    .muted { color: var(--muted); }
+    ul { padding-left: 1.4rem; }
+    li { margin: 0.4rem 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Day 4, Part 1 — Solution Plan</h1>
+
+    <h2>Puzzle Task</h2>
+    <p><strong>Input:</strong> A list of strings, one per line. Each string consists of characters from <code>{r, o, y, g, b, v}</code> and wildcards <code>?</code>.</p>
+    <p>
+      <strong>Problem:</strong> For each input string
+      <math><mi>S</mi></math>
+      of length
+      <math><mi>n</mi></math>,
+      find the minimum positive integer period
+      <math><mn>1</mn><mo>&#x2264;</mo><mi>k</mi><mo>&#x2264;</mo><mi>n</mi></math>
+      such that there exists a repeating pattern
+      <math><mi>P</mi></math>
+      of length
+      <math><mi>k</mi></math>
+      whose infinite repetition (truncated to length <math><mi>n</mi></math>) matches
+      <math><mi>S</mi></math>
+      at every non-<code>?</code> position. Equivalently,
+      <math><mi>k</mi></math>
+      is the smallest integer
+      <math><mo>&#x2265;</mo><mn>1</mn></math>
+      such that for every residue class
+      <math><mi>i</mi><mspace width="0.25em"/><mi>mod</mi><mspace width="0.25em"/><mi>k</mi></math>,
+      all non-<code>?</code> characters at indices
+      <math><mi>j</mi><mo>&#x2261;</mo><mi>i</mi><mspace width="0.25em"/><mo>(</mo><mi>mod</mi><mspace width="0.25em"/><mi>k</mi><mo>)</mo></math>
+      in <math><mi>S</mi></math> are identical (<code>?</code> positions can match any character).
+    </p>
+    <p><strong>Output:</strong> The sum of these minimum lengths <math><mi>k</mi></math> across all lines in the input.</p>
+    <p><strong>Example:</strong></p>
+    <ul>
+      <li><code>rgbrgbrgbr</code> &rarr; <code>3</code> (pattern <code>rgb</code>)</li>
+      <li><code>?rv</code> &rarr; <code>2</code> (pattern <code>vr</code> &rarr; <code>vrv</code>)</li>
+      <li><code>o??v???y</code> &rarr; <code>5</code> (pattern <code>ovyvo</code> &rarr; <code>ovyvoovy</code>)</li>
+      <li><code>??bg?v??</code> &rarr; <code>4</code> (pattern <code>bvbg</code> &rarr; <code>bvbgbvbg</code>)</li>
+      <li><code>??b?????</code> &rarr; <code>1</code> (pattern <code>b</code> &rarr; <code>bbbbbbbb</code>)</li>
+      <li><code>???</code> &rarr; <code>1</code> (pattern <code>r</code> &rarr; <code>rrr</code>)</li>
+    </ul>
+    <p>Total: <code>3 + 2 + 5 + 4 + 1 + 1 = 16</code>.</p>
+
+    <h2>Understanding Residue Classes (<math><mi>i</mi><mspace width="0.25em"/><mi>mod</mi><mspace width="0.25em"/><mi>k</mi></math>)</h2>
+    <p>
+      When you divide an integer index <math><mi>j</mi></math> by <math><mi>k</mi></math>, you get a remainder
+      <math><mi>i</mi><mo>&#x2208;</mo><mo>{</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo>,</mo><mo>&#x2026;</mo><mo>,</mo><mi>k</mi><mo>&#x2212;</mo><mn>1</mn><mo>}</mo></math>
+      (also called a <em>residue</em>). Two indices <math><msub><mi>j</mi><mn>1</mn></msub></math> and <math><msub><mi>j</mi><mn>2</mn></msub></math>
+      are congruent modulo <math><mi>k</mi></math> — written
+      <math><msub><mi>j</mi><mn>1</mn></msub><mo>&#x2261;</mo><msub><mi>j</mi><mn>2</mn></msub><mspace width="0.25em"/><mo>(</mo><mi>mod</mi><mspace width="0.25em"/><mi>k</mi><mo>)</mo></math>
+      — when they leave the <strong>same remainder</strong> upon division by <math><mi>k</mi></math> (equivalently,
+      <math><mi>k</mi><mo>&#x2223;</mo><mo>(</mo><msub><mi>j</mi><mn>1</mn></msub><mo>&#x2212;</mo><msub><mi>j</mi><mn>2</mn></msub><mo>)</mo></math>).
+    </p>
+    <p>
+      A <strong>residue class</strong> modulo <math><mi>k</mi></math> is the set of all string indices that share the same remainder <math><mi>i</mi></math>.
+      Together, the <math><mi>k</mi></math> residue classes partition all indices <math><mo>{</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo>,</mo><mo>&#x2026;</mo><mo>,</mo><mi>n</mi><mo>&#x2212;</mo><mn>1</mn><mo>}</mo></math>
+      into <math><mi>k</mi></math> disjoint buckets:
+    </p>
+    <ul>
+      <li>Residue class <math><mn>0</mn><mspace width="0.25em"/><mi>mod</mi><mspace width="0.25em"/><mi>k</mi></math>: <math><mo>{</mo><mn>0</mn><mo>,</mo><mi>k</mi><mo>,</mo><mn>2</mn><mi>k</mi><mo>,</mo><mn>3</mn><mi>k</mi><mo>,</mo><mo>&#x2026;</mo><mo>}</mo></math></li>
+      <li>Residue class <math><mn>1</mn><mspace width="0.25em"/><mi>mod</mi><mspace width="0.25em"/><mi>k</mi></math>: <math><mo>{</mo><mn>1</mn><mo>,</mo><mi>k</mi><mo>+</mo><mn>1</mn><mo>,</mo><mn>2</mn><mi>k</mi><mo>+</mo><mn>1</mn><mo>,</mo><mn>3</mn><mi>k</mi><mo>+</mo><mn>1</mn><mo>,</mo><mo>&#x2026;</mo><mo>}</mo></math></li>
+      <li>&hellip;</li>
+      <li>Residue class <math><mo>(</mo><mi>k</mi><mo>&#x2212;</mo><mn>1</mn><mo>)</mo><mspace width="0.25em"/><mi>mod</mi><mspace width="0.25em"/><mi>k</mi></math>: <math><mo>{</mo><mi>k</mi><mo>&#x2212;</mo><mn>1</mn><mo>,</mo><mn>2</mn><mi>k</mi><mo>&#x2212;</mo><mn>1</mn><mo>,</mo><mn>3</mn><mi>k</mi><mo>&#x2212;</mo><mn>1</mn><mo>,</mo><mo>&#x2026;</mo><mo>}</mo></math></li>
+    </ul>
+    <p>
+      When repeating a pattern <math><mi>P</mi><mo>=</mo><mi>P</mi><mo>[</mo><mn>0</mn><mo>]</mo><mi>P</mi><mo>[</mo><mn>1</mn><mo>]</mo><mo>&#x2026;</mo><mi>P</mi><mo>[</mo><mi>k</mi><mo>&#x2212;</mo><mn>1</mn><mo>]</mo></math>,
+      every index <math><mi>j</mi></math> receives <math><mi>P</mi><mo>[</mo><mi>j</mi><mspace width="0.25em"/><mi>mod</mi><mspace width="0.25em"/><mi>k</mi><mo>]</mo></math>.
+      Thus all positions in the same residue class <math><mi>i</mi><mspace width="0.25em"/><mi>mod</mi><mspace width="0.25em"/><mi>k</mi></math> must receive the same character <math><mi>P</mi><mo>[</mo><mi>i</mi><mo>]</mo></math>,
+      which is possible if and only if no residue class contains two different known (non-<code>?</code>) characters.
+    </p>
+
+    <h3>Concrete Example: <code>o??v???y</code> (<math><mi>n</mi><mo>=</mo><mn>8</mn></math>)</h3>
+<pre>index:  0  1  2  3  4  5  6  7
+char:   o  ?  ?  v  ?  ?  ?  y</pre>
+    <ul>
+      <li>
+        <strong>Test <math><mi>k</mi><mo>=</mo><mn>4</mn></math>:</strong>
+        <ul>
+          <li><math><mn>0</mn><mspace width="0.25em"/><mi>mod</mi><mspace width="0.25em"/><mn>4</mn></math>: indices <math><mo>{</mo><mn>0</mn><mo>,</mo><mn>4</mn><mo>}</mo></math> &rarr; <code>o</code>, <code>?</code> (compatible)</li>
+          <li><math><mn>1</mn><mspace width="0.25em"/><mi>mod</mi><mspace width="0.25em"/><mn>4</mn></math>: indices <math><mo>{</mo><mn>1</mn><mo>,</mo><mn>5</mn><mo>}</mo></math> &rarr; <code>?</code>, <code>?</code> (compatible)</li>
+          <li><math><mn>2</mn><mspace width="0.25em"/><mi>mod</mi><mspace width="0.25em"/><mn>4</mn></math>: indices <math><mo>{</mo><mn>2</mn><mo>,</mo><mn>6</mn><mo>}</mo></math> &rarr; <code>?</code>, <code>?</code> (compatible)</li>
+          <li><math><mn>3</mn><mspace width="0.25em"/><mi>mod</mi><mspace width="0.25em"/><mn>4</mn></math>: indices <math><mo>{</mo><mn>3</mn><mo>,</mo><mn>7</mn><mo>}</mo></math> &rarr; <code>v</code>, <code>y</code> (<strong>conflict!</strong> <code>v &ne; y</code> &rArr; <math><mi>k</mi><mo>=</mo><mn>4</mn></math> is invalid)</li>
+        </ul>
+      </li>
+      <li>
+        <strong>Test <math><mi>k</mi><mo>=</mo><mn>5</mn></math>:</strong>
+        <ul>
+          <li><math><mn>0</mn><mspace width="0.25em"/><mi>mod</mi><mspace width="0.25em"/><mn>5</mn></math>: <math><mo>{</mo><mn>0</mn><mo>,</mo><mn>5</mn><mo>}</mo></math> &rarr; <code>o</code>, <code>?</code> (<math><mi>P</mi><mo>[</mo><mn>0</mn><mo>]</mo><mo>=</mo><mtext>o</mtext></math>)</li>
+          <li><math><mn>1</mn><mspace width="0.25em"/><mi>mod</mi><mspace width="0.25em"/><mn>5</mn></math>: <math><mo>{</mo><mn>1</mn><mo>,</mo><mn>6</mn><mo>}</mo></math> &rarr; <code>?</code>, <code>?</code> (<math><mi>P</mi><mo>[</mo><mn>1</mn><mo>]</mo><mo>=</mo><mtext>anything</mtext></math>, e.g. <code>v</code>)</li>
+          <li><math><mn>2</mn><mspace width="0.25em"/><mi>mod</mi><mspace width="0.25em"/><mn>5</mn></math>: <math><mo>{</mo><mn>2</mn><mo>,</mo><mn>7</mn><mo>}</mo></math> &rarr; <code>?</code>, <code>y</code> (<math><mi>P</mi><mo>[</mo><mn>2</mn><mo>]</mo><mo>=</mo><mtext>y</mtext></math>)</li>
+          <li><math><mn>3</mn><mspace width="0.25em"/><mi>mod</mi><mspace width="0.25em"/><mn>5</mn></math>: <math><mo>{</mo><mn>3</mn><mo>}</mo></math> &rarr; <code>v</code> (<math><mi>P</mi><mo>[</mo><mn>3</mn><mo>]</mo><mo>=</mo><mtext>v</mtext></math>)</li>
+          <li><math><mn>4</mn><mspace width="0.25em"/><mi>mod</mi><mspace width="0.25em"/><mn>5</mn></math>: <math><mo>{</mo><mn>4</mn><mo>}</mo></math> &rarr; <code>?</code> (<math><mi>P</mi><mo>[</mo><mn>4</mn><mo>]</mo><mo>=</mo><mtext>anything</mtext></math>, e.g. <code>o</code>)</li>
+        </ul>
+        Every residue class has at most one distinct non-<code>?</code> character, so <math><mi>k</mi><mo>=</mo><mn>5</mn></math> is valid (e.g. <code>ovyvo</code>).
+      </li>
+    </ul>
+
+    <div class="callout">
+      <strong>Why standard linear string algorithms don't directly apply:</strong>
+      The wildcard <code>?</code> breaks transitivity of equality (<code>a</code> matches <code>?</code> and <code>?</code> matches <code>b</code>, yet <code>a ≠ b</code>), so KMP, the Z-algorithm, and the Fine–Wilf theorem fail. For instance, <code>ab?a?b</code> has valid periods
+      <math><mn>3</mn></math>
+      and
+      <math><mn>4</mn></math>,
+      even though
+      <math><mi>gcd</mi><mo>(</mo><mn>3</mn><mo>,</mo><mn>4</mn><mo>)</mo><mo>=</mo><mn>1</mn></math>
+      is not a valid period.
+    </div>
+
+    <h2>Core Reformulation: Mismatch Distances</h2>
+    <p>
+      A candidate period <math><mi>k</mi></math> is <strong>invalid</strong> if and only if there exist two known (non-<code>?</code>) indices
+      <math><mi>i</mi><mo>&lt;</mo><mi>j</mi></math>
+      such that:
+    </p>
+    <div class="math-block">
+      <math display="block">
+        <mi>S</mi><mo>[</mo><mi>i</mi><mo>]</mo><mo>&#x2260;</mo><mi>S</mi><mo>[</mo><mi>j</mi><mo>]</mo>
+        <mspace width="1.2em"/><mo>&#x2227;</mo><mspace width="1.2em"/>
+        <mi>k</mi><mo>&#x2223;</mo><mo>(</mo><mi>j</mi><mo>&#x2212;</mo><mi>i</mi><mo>)</mo>
+      </math>
+    </div>
+    <p class="muted">
+      Here <math><mi>k</mi><mo>&#x2223;</mo><mo>(</mo><mi>j</mi><mo>&#x2212;</mo><mi>i</mi><mo>)</mo></math> is read
+      &ldquo;<math><mi>k</mi></math> divides <math><mi>j</mi><mo>&#x2212;</mo><mi>i</mi></math>&rdquo; — meaning
+      <math><mi>j</mi><mo>&#x2212;</mo><mi>i</mi></math> is a multiple of <math><mi>k</mi></math>
+      (equivalently, <math><mi>j</mi><mo>&#x2261;</mo><mi>i</mi><mspace width="0.25em"/><mo>(</mo><mi>mod</mi><mspace width="0.25em"/><mi>k</mi><mo>)</mo></math>).
+    </p>
+
+    <p>Define the set of <strong>mismatch distances</strong>:</p>
+    <div class="math-block">
+      <math display="block">
+        <mi>D</mi><mo>=</mo>
+        <mo>{</mo>
+        <mspace width="0.2em"/>
+        <mi>j</mi><mo>&#x2212;</mo><mi>i</mi>
+        <mspace width="0.4em"/><mo>&#x2223;</mo><mspace width="0.4em"/>
+        <mn>0</mn><mo>&#x2264;</mo><mi>i</mi><mo>&lt;</mo><mi>j</mi><mo>&lt;</mo><mi>n</mi><mo>,</mo><mspace width="0.5em"/>
+        <mi>S</mi><mo>[</mo><mi>i</mi><mo>]</mo><mo>&#x2260;</mo><mtext>?</mtext><mo>,</mo><mspace width="0.5em"/>
+        <mi>S</mi><mo>[</mo><mi>j</mi><mo>]</mo><mo>&#x2260;</mo><mtext>?</mtext><mo>,</mo><mspace width="0.5em"/>
+        <mi>S</mi><mo>[</mo><mi>i</mi><mo>]</mo><mo>&#x2260;</mo><mi>S</mi><mo>[</mo><mi>j</mi><mo>]</mo>
+        <mspace width="0.2em"/>
+        <mo>}</mo>
+      </math>
+    </div>
+
+    <p>
+      Then <math><mi>k</mi></math> is a <strong>valid</strong> period if and only if no multiple of <math><mi>k</mi></math> belongs to <math><mi>D</mi></math>:
+    </p>
+    <div class="math-block">
+      <math display="block">
+        <msup><mi>k</mi><mo>*</mo></msup>
+        <mo>=</mo>
+        <mi>min</mi>
+        <mo>{</mo>
+        <mspace width="0.2em"/>
+        <mi>k</mi><mo>&#x2208;</mo><mo>{</mo><mn>1</mn><mo>,</mo><mo>&#x2026;</mo><mo>,</mo><mi>n</mi><mo>}</mo>
+        <mspace width="0.4em"/><mo>&#x2223;</mo><mspace width="0.4em"/>
+        <mo>&#x2200;</mo><mi>m</mi><mo>&#x2265;</mo><mn>1</mn><mo>,</mo><mspace width="0.3em"/>
+        <mi>m</mi><mi>k</mi><mo>&#x2209;</mo><mi>D</mi>
+        <mspace width="0.2em"/>
+        <mo>}</mo>
+      </math>
+    </div>
+
+    <p>
+      Once <math><mi>D</mi></math> is known for distances
+      <math><mn>1</mn><mo>&#x2264;</mo><mi>d</mi><mo>&lt;</mo><mi>n</mi></math>,
+      finding <math><msup><mi>k</mi><mo>*</mo></msup></math> via a harmonic sieve takes
+      <math>
+        <munderover><mo>&#x2211;</mo><mrow><mi>k</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover>
+        <mo>&#x230A;</mo><mfrac><mi>n</mi><mi>k</mi></mfrac><mo>&#x230B;</mo>
+        <mo>=</mo>
+        <mi>O</mi><mo>(</mo><mi>n</mi><mi>log</mi><mi>n</mi><mo>)</mo>
+      </math>
+      time:
+    </p>
+<pre>for k in 1..=n:
+    if no multiple k, 2k, 3k, ... &lt; n is in D:
+        return k</pre>
+
+    <h2>Candidate Approaches (Beyond Brute Force)</h2>
+
+    <h3>1. FFT / NTT Convolution — <math><mi>O</mi><mo>(</mo><mi>n</mi><mi>log</mi><mi>n</mi><mo>)</mo></math> worst-case</h3>
+    <p>
+      <strong>Alphabet-independent 2-correlation:</strong>
+      Set
+      <math><mi>K</mi><mo>[</mo><mi>i</mi><mo>]</mo><mo>=</mo><mo>[</mo><mi>S</mi><mo>[</mo><mi>i</mi><mo>]</mo><mo>&#x2260;</mo><mtext>?</mtext><mo>]</mo></math>
+      and map <code>?</code> <math><mo>&#x21A6;</mo><mn>0</mn></math> and the six colors <math><mo>&#x21A6;</mo><mn>1</mn><mo>,</mo><mo>&#x2026;</mo><mo>,</mo><mn>6</mn></math> in <math><mi>V</mi><mo>[</mo><mi>i</mi><mo>]</mo></math>. Consider:
+    </p>
+    <div class="math-block">
+      <math display="block">
+        <mi>E</mi><mo>(</mo><mi>d</mi><mo>)</mo>
+        <mo>=</mo>
+        <munder><mo>&#x2211;</mo><mi>i</mi></munder>
+        <mi>K</mi><mo>[</mo><mi>i</mi><mo>]</mo><mspace width="0.15em"/>
+        <mi>K</mi><mo>[</mo><mi>i</mi><mo>+</mo><mi>d</mi><mo>]</mo><mspace width="0.15em"/>
+        <msup>
+          <mrow><mo>(</mo><mi>V</mi><mo>[</mo><mi>i</mi><mo>]</mo><mo>&#x2212;</mo><mi>V</mi><mo>[</mo><mi>i</mi><mo>+</mo><mi>d</mi><mo>]</mo><mo>)</mo></mrow>
+          <mn>2</mn>
+        </msup>
+      </math>
+    </div>
+    <p>
+      Every summand is non-negative, so
+      <math><mi>E</mi><mo>(</mo><mi>d</mi><mo>)</mo><mo>&gt;</mo><mn>0</mn><mo>&#x21D4;</mo><mi>d</mi><mo>&#x2208;</mo><mi>D</mi></math>.
+      Expanding the square yields:
+    </p>
+    <div class="math-block">
+      <math display="block">
+        <mi>E</mi><mo>(</mo><mi>d</mi><mo>)</mo>
+        <mo>=</mo>
+        <mo>(</mo><msup><mi>V</mi><mn>2</mn></msup><mo>&#x22C6;</mo><mi>K</mi><mo>)</mo><mo>[</mo><mi>d</mi><mo>]</mo>
+        <mo>+</mo>
+        <mo>(</mo><msup><mi>V</mi><mn>2</mn></msup><mo>&#x22C6;</mo><mi>K</mi><mo>)</mo><mo>[</mo><mo>&#x2212;</mo><mi>d</mi><mo>]</mo>
+        <mo>&#x2212;</mo>
+        <mn>2</mn><mo>(</mo><mi>V</mi><mo>&#x22C6;</mo><mi>V</mi><mo>)</mo><mo>[</mo><mi>d</mi><mo>]</mo>
+      </math>
+    </div>
+    <p>
+      This computes all mismatch distances in only <strong>two</strong> cross-correlations via FFT/NTT (or alternatively,
+      <math><mo>|</mo><mi>&#x03A3;</mi><mo>|</mo><mo>=</mo><mn>6</mn></math>
+      per-color cross-correlations
+      <math><msub><mi>A</mi><mi>c</mi></msub><mo>&#x22C6;</mo><msub><mi>B</mi><mi>c</mi></msub></math>).
+    </p>
+
+    <h3>2. Bitset Shift-and-OR — <math><mi>O</mi><mo>(</mo><mi>m</mi><mo>&#x22C5;</mo><mi>n</mi><mo>/</mo><mi>w</mi><mo>)</mo></math> word operations</h3>
+    <p>
+      With word size <math><mi>w</mi><mo>=</mo><mn>64</mn></math> and <math><mi>m</mi></math> known characters:
+    </p>
+    <ul>
+      <li>Build bitsets <math><mi>K</mi></math> (all non-<code>?</code> positions) and <math><msub><mi>B</mi><mi>c</mi></msub></math> (positions with color <math><mi>c</mi></math>).</li>
+      <li>Maintain a mismatch-distance bitset <math><mi>D</mi></math>.</li>
+      <li>For each known index <math><mi>i</mi></math> with color <math><mi>c</mi><mo>=</mo><mi>S</mi><mo>[</mo><mi>i</mi><mo>]</mo></math>:
+        <code>D |= (K ^ B_c) &gt;&gt; i</code>.</li>
+      <li>Run the <math><mi>O</mi><mo>(</mo><mi>n</mi><mi>log</mi><mi>n</mi><mo>)</mo></math> harmonic sieve on <math><mi>D</mi></math>.</li>
+    </ul>
+
+    <h3>3. Sparse / Divisor-Pruning Fallback</h3>
+    <p>
+      Useful when <code>?</code> characters are dense or valid periods are small:
+    </p>
+    <ul>
+      <li>Extract only the <math><mi>m</mi></math> known pairs <math><mo>(</mo><mi>i</mi><mo>,</mo><mi>S</mi><mo>[</mo><mi>i</mi><mo>]</mo><mo>)</mo></math>, skipping <code>?</code> entirely.</li>
+      <li>Test <math><mi>k</mi><mo>=</mo><mn>1</mn><mo>,</mo><mo>&#x2026;</mo><mo>,</mo><mi>n</mi></math> in order, stopping early on the first conflict <math><mo>(</mo><mi>i</mi><mo>,</mo><mi>j</mi><mo>)</mo></math>.</li>
+      <li>Upon hitting a conflict at distance <math><mi>d</mi><mo>=</mo><mi>j</mi><mo>&#x2212;</mo><mi>i</mi></math>, mark all divisors of <math><mi>d</mi></math> as invalid.</li>
+    </ul>
+
+    <h2>Notes / Session Insights</h2>
+    <ul>
+      <li>
+        <strong>Lower bound on <math><mi>k</mi></math>:</strong>
+        A repeating pattern <math><mi>P</mi></math> of length <math><mi>k</mi></math> can contain at most <math><mi>k</mi></math> distinct characters,
+        while every non-<code>?</code> character in <math><mi>S</mi></math> must appear in <math><mi>P</mi></math>.
+        Therefore, if <math><mi>d</mi></math> is the number of distinct non-<code>?</code> characters in <math><mi>S</mi></math>
+        (computed in one <math><mi>O</mi><mo>(</mo><mi>n</mi><mo>)</mo></math> pass via a 6-bit mask),
+        we always have
+        <math><mi>k</mi><mo>&#x2265;</mo><mi>max</mi><mo>(</mo><mn>1</mn><mo>,</mo><mi>d</mi><mo>)</mo></math>.
+        This lets us start the search at <math><mi>max</mi><mo>(</mo><mn>1</mn><mo>,</mo><mi>d</mi><mo>)</mo></math> instead of <math><mn>1</mn></math> (at most <math><mn>6</mn></math> here).
+      </li>
+    </ul>
+  </main>
+</body>
+</html>
