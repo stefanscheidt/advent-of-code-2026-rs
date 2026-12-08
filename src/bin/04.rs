@@ -1,29 +1,39 @@
 use adv_code_2026::start_day;
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use code_timing_macros::time_snippet;
 use const_format::concatcp;
+use itertools::Itertools;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 
 const DAY: &str = "04";
 const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
 
+fn validate_barcode(barcode: &[u8]) -> Result<()> {
+    ensure!(
+        barcode.iter().all(|&b| b == b'?' || b.is_ascii_lowercase()),
+        "barcode must contain only lowercase ASCII letters and '?'"
+    );
+    Ok(())
+}
+
 fn distinct_known_count(barcode: &[u8]) -> usize {
     barcode
         .iter()
-        .filter(|&&b| b.is_ascii_lowercase())
-        .fold(0_u32, |mask, &b| mask | (1 << (b - b'a')))
+        .copied()
+        .filter(u8::is_ascii_lowercase)
+        .fold(0_u32, |mask, b| mask | (1 << (b - b'a')))
         .count_ones() as usize
 }
 
 fn is_valid_period(barcode: &[u8], period: usize) -> bool {
     (0..period).all(|offset| {
-        let mut known = barcode[offset..]
+        barcode[offset..]
             .iter()
             .step_by(period)
             .copied()
-            .filter(|&b| b != b'?');
-        known.next().is_none_or(|first| known.all(|b| b == first))
+            .filter(u8::is_ascii_lowercase)
+            .all_equal()
     })
 }
 
@@ -33,7 +43,7 @@ fn min_period(barcode: &[u8]) -> usize {
         return 0;
     }
     let start = distinct_known_count(barcode).max(1);
-    (start..=n)
+    (start..n)
         .find(|&k| is_valid_period(barcode, k))
         .unwrap_or(n)
 }
@@ -44,6 +54,7 @@ fn part1<R: BufRead>(reader: R) -> Result<usize> {
         let line = line?;
         let barcode = line.trim().as_bytes();
         if !barcode.is_empty() {
+            validate_barcode(barcode)?;
             total += min_period(barcode);
         }
     }
@@ -54,6 +65,7 @@ fn part2<R: BufRead>(mut reader: R) -> Result<usize> {
     let mut barcode = Vec::new();
     reader.read_to_end(&mut barcode)?;
     barcode.retain(|b| !b.is_ascii_whitespace());
+    validate_barcode(&barcode)?;
     Ok(min_period(&barcode))
 }
 
