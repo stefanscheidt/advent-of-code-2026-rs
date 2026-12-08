@@ -141,11 +141,11 @@ b?g??
         Ok(())
     }
 
-    // #[test]
-    // fn test_part2_with_input() -> Result<()> {
-    //     with_input(INPUT_FILE, |reader| {
-    //         assert_eq!(0, part2(reader)?);
-    //         Ok(())
-    //     })
-    // }
+    #[test]
+    fn test_part2_with_input() -> Result<()> {
+        with_input(INPUT_FILE, |reader| {
+            assert_eq!(1589, part2(reader)?);
+            Ok(())
+        })
+    }
 }

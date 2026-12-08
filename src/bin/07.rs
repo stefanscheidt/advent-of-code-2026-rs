@@ -271,11 +271,11 @@ Q is at 150,250
         Ok(())
     }
 
-    // #[test]
-    // fn test_part2_with_input() -> Result<()> {
-    //     with_input(INPUT_FILE, |reader| {
-    //         assert_eq!("14912,13324", part2(reader)?);
-    //         Ok(())
-    //     })
-    // }
+    #[test]
+    fn test_part2_with_input() -> Result<()> {
+        with_input(INPUT_FILE, |reader| {
+            assert_eq!("14912,13324", part2(reader)?);
+            Ok(())
+        })
+    }
 }
