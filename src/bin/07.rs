@@ -1,416 +1,153 @@
+//! Day 7 solver modeling coordinate instructions as a sparse linear equation system
+//! solved via integer-only Gauss-Jordan elimination.
+//!
+//! Inspired by [maneatingape/advent-of-code-rust `year2026/day07.rs`](https://github.com/maneatingape/advent-of-code-rust/blob/main/src/year2026/day07.rs).
+//!
+//! # Mathematical References
+//! - [System of linear equations](https://en.wikipedia.org/wiki/System_of_linear_equations)
+//! - [Gaussian / Gauss-Jordan elimination](https://en.wikipedia.org/wiki/Gaussian_elimination)
+//! - [Row echelon form (RREF)](https://en.wikipedia.org/wiki/Row_echelon_form)
+//! - [Pivot element](https://en.wikipedia.org/wiki/Pivot_element)
+//! - [Euclidean algorithm (GCD)](https://en.wikipedia.org/wiki/Euclidean_algorithm)
+
 use adv_code_2026::start_day;
 use anyhow::{Context, Result, bail, ensure};
 use code_timing_macros::time_snippet;
 use const_format::concatcp;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
+use std::mem::take;
 
 const DAY: &str = "07";
 const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
 
+// Pseudo-columns for the constant x and y coordinates (lowercase cannot collide
+// with uppercase location names). Equations are stored as `sum(c_i * v_i) + x*T + y*U = 0`
+// where T = -1 and U = -1, so `v = eq[T] / eq[v]`.
+const T: &str = "t";
+const U: &str = "u";
+
 type Coord = (i64, i64);
+type Row<'a> = HashMap<&'a str, i128>;
+type Columns<'a> = HashMap<&'a str, Vec<usize>>;
 
-enum Expr<'a> {
-    At(Coord),
-    Offset { dx: i64, dy: i64, base: &'a str },
-    Between { a: &'a str, b: &'a str },
-}
-
-enum Frame<'a> {
-    Visit(&'a str),
-    Compute { name: &'a str, expr: Expr<'a> },
-}
-
-fn parse_pair(s: &str) -> Result<Coord> {
-    let (x, y) = s
-        .split_once(',')
-        .with_context(|| format!("expected 'x,y', got '{s}'"))?;
-    Ok((x.parse()?, y.parse()?))
-}
-
-fn parse_expr(raw: &str) -> Result<Expr<'_>> {
-    if let Some(coords) = raw.strip_prefix("at ") {
-        return Ok(Expr::At(parse_pair(coords)?));
-    }
-    if let Some(rest) = raw.strip_prefix("between ") {
-        let (a, b) = rest
-            .split_once(" and ")
-            .with_context(|| format!("expected 'A and B', got '{rest}'"))?;
-        return Ok(Expr::Between { a, b });
-    }
-    if let Some((delta, base)) = raw.split_once(" from ") {
-        let (dx, dy) = parse_pair(delta)?;
-        return Ok(Expr::Offset { dx, dy, base });
-    }
-    bail!("unrecognized instruction: '{raw}'");
-}
-
-fn parse_instructions<R: BufRead>(reader: R) -> Result<HashMap<String, String>> {
-    let mut instructions = HashMap::new();
-    for line in reader.lines() {
-        let line = line?;
-        if line.is_empty() {
-            continue;
-        }
-        let (name, expr) = line
-            .split_once(" is ")
-            .with_context(|| format!("invalid line: '{line}'"))?;
-        instructions.insert(name.to_string(), expr.to_string());
-    }
-    Ok(instructions)
-}
-
-fn resolve_target<'a>(instructions: &'a HashMap<String, String>, target: &'a str) -> Result<Coord> {
-    let mut resolved: HashMap<&'a str, Coord> = HashMap::new();
-    let mut visiting: HashSet<&'a str> = HashSet::new();
-    let mut stack = vec![Frame::Visit(target)];
-
-    while let Some(frame) = stack.pop() {
-        match frame {
-            Frame::Visit(name) => {
-                if resolved.contains_key(name) {
-                    continue;
-                }
-                ensure!(visiting.insert(name), "cycle detected involving '{name}'");
-
-                let raw = instructions
-                    .get(name)
-                    .with_context(|| format!("missing instruction for '{name}'"))?;
-
-                let expr = parse_expr(raw)?;
-                match &expr {
-                    Expr::At(coord) => {
-                        visiting.remove(name);
-                        resolved.insert(name, *coord);
-                    }
-                    Expr::Offset { base, .. } => {
-                        let base = *base;
-                        stack.push(Frame::Compute { name, expr });
-                        stack.push(Frame::Visit(base));
-                    }
-                    Expr::Between { a, b } => {
-                        let (a, b) = (*a, *b);
-                        stack.push(Frame::Compute { name, expr });
-                        stack.push(Frame::Visit(b));
-                        stack.push(Frame::Visit(a));
-                    }
-                }
-            }
-            Frame::Compute { name, expr } => {
-                let coord = match expr {
-                    Expr::At(c) => c,
-                    Expr::Offset { dx, dy, base } => {
-                        let &(bx, by) = resolved
-                            .get(base)
-                            .with_context(|| format!("unresolved dependency '{base}'"))?;
-                        (bx + dx, by + dy)
-                    }
-                    Expr::Between { a, b } => {
-                        let &(ax, ay) = resolved
-                            .get(a)
-                            .with_context(|| format!("unresolved dependency '{a}'"))?;
-                        let &(bx, by) = resolved
-                            .get(b)
-                            .with_context(|| format!("unresolved dependency '{b}'"))?;
-                        ensure!(
-                            ax & 1 == bx & 1 && ay & 1 == by & 1,
-                            "non-integer midpoint between '{a}' and '{b}'"
-                        );
-                        (i64::midpoint(ax, bx), i64::midpoint(ay, by))
-                    }
-                };
-
-                visiting.remove(name);
-                resolved.insert(name, coord);
-            }
-        }
-    }
-
-    resolved
-        .get(target)
-        .copied()
-        .with_context(|| format!("failed to resolve '{target}'"))
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Rational {
-    num: i128,
-    den: i128,
-}
-
-impl Rational {
-    const ZERO: Self = Self { num: 0, den: 1 };
-    const ONE: Self = Self { num: 1, den: 1 };
-
-    fn new(num: i128, den: i128) -> Result<Self> {
-        ensure!(den != 0, "division by zero");
-        if num == 0 {
-            return Ok(Self::ZERO);
-        }
-        let sign = if den < 0 { -1 } else { 1 };
-        let g = gcd(num.unsigned_abs(), den.unsigned_abs());
-        let g = i128::try_from(g)?;
-        Ok(Self {
-            num: (num / g) * sign,
-            den: (den / g) * sign,
-        })
-    }
-
-    fn from_int(n: i64) -> Self {
-        Self {
-            num: i128::from(n),
-            den: 1,
-        }
-    }
-
-    fn checked_sub(self, rhs: Self) -> Result<Self> {
-        let num = self
-            .num
-            .checked_mul(rhs.den)
-            .and_then(|a| rhs.num.checked_mul(self.den).and_then(|b| a.checked_sub(b)))
-            .context("rational subtraction overflow")?;
-        let den = self
-            .den
-            .checked_mul(rhs.den)
-            .context("rational denominator overflow")?;
-        Self::new(num, den)
-    }
-
-    fn checked_mul(self, rhs: Self) -> Result<Self> {
-        let num = self
-            .num
-            .checked_mul(rhs.num)
-            .context("rational multiplication overflow")?;
-        let den = self
-            .den
-            .checked_mul(rhs.den)
-            .context("rational denominator overflow")?;
-        Self::new(num, den)
-    }
-
-    fn checked_div(self, rhs: Self) -> Result<Self> {
-        ensure!(rhs.num != 0, "division by zero");
-        let num = self
-            .num
-            .checked_mul(rhs.den)
-            .context("rational division overflow")?;
-        let den = self
-            .den
-            .checked_mul(rhs.num)
-            .context("rational denominator overflow")?;
-        Self::new(num, den)
-    }
-
-    fn into_i64(self) -> Result<i64> {
-        ensure!(
-            self.den == 1,
-            "non-integer coordinate: {}/{}",
-            self.num,
-            self.den
-        );
-        i64::try_from(self.num).context("coordinate out of i64 range")
-    }
-}
-
-const fn gcd(mut a: u128, mut b: u128) -> u128 {
+const fn gcd(mut a: i128, mut b: i128) -> i128 {
     while b != 0 {
         let r = a % b;
         a = b;
         b = r;
     }
-    a
+    a.abs()
 }
 
-struct Equation {
-    terms: Vec<(usize, i64)>,
-    rhs_x: i64,
-    rhs_y: i64,
+fn add_term<'a>(row: &mut Row<'a>, columns: &mut Columns<'a>, var: &'a str, coeff: i128, i: usize) {
+    *row.entry(var).or_insert(0) += coeff;
+    columns.entry(var).or_default().push(i);
 }
 
-fn add_term(terms: &mut Vec<(usize, i64)>, var: usize, coeff: i64) {
-    if let Some((_, existing)) = terms.iter_mut().find(|(v, _)| *v == var) {
-        *existing += coeff;
-    } else {
-        terms.push((var, coeff));
-    }
-}
+/// Parses coordinate instructions into sparse rows of a [system of linear
+/// equations](https://en.wikipedia.org/wiki/System_of_linear_equations) and a
+/// column-to-row index.
+fn build_system(lines: &[String]) -> Result<(Vec<Row<'_>>, Columns<'_>)> {
+    let mut tokens = Vec::new();
+    let mut rows = Vec::with_capacity(lines.len());
+    let mut columns: Columns<'_> = HashMap::new();
 
-fn intern<'a>(var_ids: &mut HashMap<&'a str, usize>, name: &'a str) -> usize {
-    if let Some(&id) = var_ids.get(name) {
-        id
-    } else {
-        let id = var_ids.len();
-        var_ids.insert(name, id);
-        id
-    }
-}
+    for (i, line) in lines.iter().enumerate() {
+        tokens.clear();
+        tokens.extend(line.split([' ', ',']));
 
-type EquationGraph<'a> = (HashMap<&'a str, usize>, Vec<Equation>, Vec<Vec<usize>>);
-
-fn build_equations(lines: &[String]) -> Result<EquationGraph<'_>> {
-    let mut var_ids: HashMap<&str, usize> = HashMap::new();
-    let mut equations = Vec::with_capacity(lines.len());
-    let mut var_to_eqs: Vec<Vec<usize>> = Vec::new();
-
-    for line in lines {
-        let (name, raw_expr) = line
-            .split_once(" is ")
-            .with_context(|| format!("invalid line: '{line}'"))?;
-        let lhs = intern(&mut var_ids, name);
-        let eq_idx = equations.len();
-
-        let mut terms = Vec::new();
-        let (rhs_x, rhs_y) = match parse_expr(raw_expr)? {
-            Expr::At((x, y)) => {
-                add_term(&mut terms, lhs, 1);
-                (x, y)
+        let mut row = Row::new();
+        match tokens.as_slice() {
+            [x, "is", "at", t, u] => {
+                add_term(&mut row, &mut columns, x, 1, i);
+                row.insert(T, t.parse()?);
+                row.insert(U, u.parse()?);
             }
-            Expr::Offset { dx, dy, base } => {
-                let base_id = intern(&mut var_ids, base);
-                add_term(&mut terms, lhs, 1);
-                add_term(&mut terms, base_id, -1);
-                (dx, dy)
+            [y, "is", t, u, "from", x] => {
+                add_term(&mut row, &mut columns, y, 1, i);
+                add_term(&mut row, &mut columns, x, -1, i);
+                row.insert(T, t.parse()?);
+                row.insert(U, u.parse()?);
             }
-            Expr::Between { a, b } => {
-                let a_id = intern(&mut var_ids, a);
-                let b_id = intern(&mut var_ids, b);
-                add_term(&mut terms, lhs, 2);
-                add_term(&mut terms, a_id, -1);
-                add_term(&mut terms, b_id, -1);
-                (0, 0)
+            [z, "is", "between", x, "and", y] => {
+                add_term(&mut row, &mut columns, z, 2, i);
+                add_term(&mut row, &mut columns, x, -1, i);
+                add_term(&mut row, &mut columns, y, -1, i);
             }
-        };
-        terms.retain(|&(_, c)| c != 0);
-
-        if var_to_eqs.len() < var_ids.len() {
-            var_to_eqs.resize_with(var_ids.len(), Vec::new);
+            _ => bail!("invalid line: '{line}'"),
         }
-        for &(var, _) in &terms {
-            var_to_eqs[var].push(eq_idx);
-        }
-        equations.push(Equation {
-            terms,
-            rhs_x,
-            rhs_y,
-        });
+
+        row.retain(|_, v| *v != 0);
+        rows.push(row);
     }
 
-    Ok((var_ids, equations, var_to_eqs))
+    Ok((rows, columns))
 }
 
-fn component_matrix(
-    target_id: usize,
-    equations: &[Equation],
-    var_to_eqs: &[Vec<usize>],
-) -> (usize, Vec<Vec<Rational>>) {
-    let mut comp_vars: HashMap<usize, usize> = HashMap::new();
-    let mut comp_eqs: Vec<usize> = Vec::new();
-    let mut seen_eqs = vec![false; equations.len()];
-    let mut queue = VecDeque::new();
+/// Reduces `rows` to [reduced row echelon form](https://en.wikipedia.org/wiki/Row_echelon_form)
+/// using fraction-free [Gauss-Jordan elimination](https://en.wikipedia.org/wiki/Gaussian_elimination):
+/// for each variable, selects a [pivot](https://en.wikipedia.org/wiki/Pivot_element) row,
+/// eliminates the variable from all other rows with integer scaling, and normalizes
+/// coefficients by their [GCD](https://en.wikipedia.org/wiki/Euclidean_algorithm).
+fn eliminate<'a>(rows: &mut [Row<'a>], columns: &mut Columns<'a>) {
+    let ids: Vec<_> = columns.keys().copied().collect();
+    let mut used = vec![false; rows.len()];
 
-    comp_vars.insert(target_id, 0);
-    queue.push_back(target_id);
+    for id in ids {
+        let mut targets = columns.remove(id).expect("id came from columns keys");
 
-    while let Some(var) = queue.pop_front() {
-        for &eq_idx in &var_to_eqs[var] {
-            if seen_eqs[eq_idx] {
-                continue;
-            }
-            seen_eqs[eq_idx] = true;
-            comp_eqs.push(eq_idx);
-
-            for &(v, _) in &equations[eq_idx].terms {
-                if !comp_vars.contains_key(&v) {
-                    let col = comp_vars.len();
-                    comp_vars.insert(v, col);
-                    queue.push_back(v);
-                }
-            }
-        }
-    }
-
-    let n_vars = comp_vars.len();
-    let mut matrix = vec![vec![Rational::ZERO; n_vars + 2]; comp_eqs.len()];
-
-    for (row, &eq_idx) in comp_eqs.iter().enumerate() {
-        let eq = &equations[eq_idx];
-        for &(var, coeff) in &eq.terms {
-            let col = comp_vars[&var];
-            matrix[row][col] = Rational::from_int(coeff);
-        }
-        matrix[row][n_vars] = Rational::from_int(eq.rhs_x);
-        matrix[row][n_vars + 1] = Rational::from_int(eq.rhs_y);
-    }
-
-    (n_vars, matrix)
-}
-
-fn rref_solve(matrix: &mut [Vec<Rational>], n_vars: usize, target: &str) -> Result<Coord> {
-    let n_cols = n_vars + 2;
-    let mut pivot_row = 0;
-    let mut target_row = None;
-
-    for col in 0..n_vars {
-        let Some(found) = (pivot_row..matrix.len()).find(|&r| matrix[r][col] != Rational::ZERO)
+        // Pivot on a row not yet used as a pivot that still contains `id`.
+        // If none exists, `id` is a free variable.
+        let Some(index) = targets
+            .iter()
+            .position(|&to| !used[to] && rows[to].contains_key(id))
         else {
+            columns.insert(id, targets);
             continue;
         };
-        matrix.swap(pivot_row, found);
 
-        let pivot = matrix[pivot_row][col];
-        if pivot != Rational::ONE {
-            for cell in &mut matrix[pivot_row][col..n_cols] {
-                *cell = cell.checked_div(pivot)?;
-            }
-        }
+        targets.swap(0, index);
+        let from = targets[0];
+        used[from] = true;
+        let equation = take(&mut rows[from]);
+        let pivot = equation[id];
 
-        let (upper, rest) = matrix.split_at_mut(pivot_row);
-        let (pivot_slice, lower) = rest.split_first_mut().expect("pivot row exists");
-        for row in upper.iter_mut().chain(lower.iter_mut()) {
-            let factor = row[col];
-            if factor == Rational::ZERO {
+        for to in targets.drain(1..) {
+            let other = &mut rows[to];
+            let Some(&coeff) = other.get(id) else {
                 continue;
+            };
+
+            for v in other.values_mut() {
+                *v *= pivot;
             }
-            row[col] = Rational::ZERO;
-            for (cell, &p_cell) in row[col + 1..n_cols]
-                .iter_mut()
-                .zip(&pivot_slice[col + 1..n_cols])
-            {
-                if p_cell != Rational::ZERO {
-                    *cell = cell.checked_sub(factor.checked_mul(p_cell)?)?;
+            for (&col, &this) in &equation {
+                let entry = other.entry(col).or_insert_with(|| {
+                    if let Some(list) = columns.get_mut(col) {
+                        list.push(to);
+                    }
+                    0
+                });
+                *entry -= coeff * this;
+            }
+
+            other.retain(|_, v| *v != 0);
+            let g = other.values().fold(0, |acc, &v| gcd(v.abs(), acc));
+            if g > 1 {
+                for v in other.values_mut() {
+                    *v /= g;
                 }
             }
         }
 
-        if col == 0 {
-            target_row = Some(pivot_row);
-        }
-        pivot_row += 1;
+        columns.insert(id, targets);
+        rows[from] = equation;
     }
-
-    for row in &matrix[pivot_row..] {
-        ensure!(
-            row[n_vars] == Rational::ZERO && row[n_vars + 1] == Rational::ZERO,
-            "inconsistent equation system"
-        );
-    }
-
-    let t_row = target_row.with_context(|| format!("'{target}' is unconstrained"))?;
-    ensure!(
-        matrix[t_row][1..n_vars]
-            .iter()
-            .all(|&c| c == Rational::ZERO),
-        "'{target}' is underdetermined"
-    );
-
-    Ok((
-        matrix[t_row][n_vars].into_i64()?,
-        matrix[t_row][n_vars + 1].into_i64()?,
-    ))
 }
 
-fn resolve_linear<R: BufRead>(reader: R, target: &str) -> Result<Coord> {
+fn resolve_target<R: BufRead>(reader: R, target: &str) -> Result<Coord> {
     let mut lines = Vec::new();
     for line in reader.lines() {
         let line = line?;
@@ -419,22 +156,38 @@ fn resolve_linear<R: BufRead>(reader: R, target: &str) -> Result<Coord> {
         }
     }
 
-    let (var_ids, equations, var_to_eqs) = build_equations(&lines)?;
-    let target_id = *var_ids
+    let (mut rows, mut columns) = build_system(&lines)?;
+    eliminate(&mut rows, &mut columns);
+
+    let target_rows = columns
         .get(target)
         .with_context(|| format!("missing variable '{target}'"))?;
-    let (n_vars, mut matrix) = component_matrix(target_id, &equations, &var_to_eqs);
-    rref_solve(&mut matrix, n_vars, target)
+    ensure!(target_rows.len() == 1, "'{target}' is underdetermined");
+
+    let equation = &rows[target_rows[0]];
+    ensure!(
+        equation.keys().all(|&k| k == target || k == T || k == U),
+        "'{target}' depends on free variables"
+    );
+
+    let coeff = equation[target];
+    let x_num = equation.get(T).copied().unwrap_or(0);
+    let y_num = equation.get(U).copied().unwrap_or(0);
+    ensure!(
+        x_num % coeff == 0 && y_num % coeff == 0,
+        "non-integer coordinates for '{target}'"
+    );
+
+    Ok((i64::try_from(x_num / coeff)?, i64::try_from(y_num / coeff)?))
 }
 
 fn part1<R: BufRead>(reader: R) -> Result<String> {
-    let instructions = parse_instructions(reader)?;
-    let (x, y) = resolve_target(&instructions, "SHOVEL")?;
+    let (x, y) = resolve_target(reader, "SHOVEL")?;
     Ok(format!("{x},{y}"))
 }
 
 fn part2<R: BufRead>(reader: R) -> Result<String> {
-    let (x, y) = resolve_linear(reader, "X")?;
+    let (x, y) = resolve_target(reader, "X")?;
     Ok(format!("{x},{y}"))
 }
 
@@ -490,8 +243,10 @@ D is between E and B
     #[case("F", (9960, 13817))]
     #[case("SHOVEL", (10185, 13797))]
     fn test_example_locations(#[case] name: &str, #[case] expected: Coord) -> Result<()> {
-        let instructions = parse_instructions(BufReader::new(TEST.as_bytes()))?;
-        assert_eq!(expected, resolve_target(&instructions, name)?);
+        assert_eq!(
+            expected,
+            resolve_target(BufReader::new(TEST.as_bytes()), name)?
+        );
         Ok(())
     }
 
@@ -501,15 +256,6 @@ D is between E and B
             assert_eq!("10976,14391", part1(reader)?);
             Ok(())
         })
-    }
-
-    #[test]
-    fn test_linear_solver_on_part1_example() -> Result<()> {
-        assert_eq!(
-            (10185, 13797),
-            resolve_linear(BufReader::new(TEST.as_bytes()), "SHOVEL")?
-        );
-        Ok(())
     }
 
     #[test]
