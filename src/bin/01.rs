@@ -1,5 +1,5 @@
 use adv_code_2026::start_day;
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use code_timing_macros::time_snippet;
 use const_format::concatcp;
 use itertools::Itertools;
@@ -14,9 +14,15 @@ fn count_ids<R: BufRead>(reader: R) -> Result<HashMap<usize, usize>> {
     let mut counts: HashMap<usize, usize> = HashMap::new();
 
     for line in reader.lines() {
-        if let Ok(id) = line?.trim().parse::<usize>() {
-            *counts.entry(id).or_insert(0) += 1;
+        let line = line?;
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
         }
+        let id = trimmed
+            .parse::<usize>()
+            .with_context(|| format!("invalid ID: {trimmed:?}"))?;
+        *counts.entry(id).or_insert(0) += 1;
     }
 
     Ok(counts)

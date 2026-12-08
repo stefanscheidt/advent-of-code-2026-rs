@@ -151,8 +151,9 @@ fn resolve_target<R: BufRead>(reader: R, target: &str) -> Result<Coord> {
     let mut lines = Vec::new();
     for line in reader.lines() {
         let line = line?;
-        if !line.is_empty() {
-            lines.push(line);
+        let trimmed = line.trim();
+        if !trimmed.is_empty() {
+            lines.push(trimmed.to_owned());
         }
     }
 

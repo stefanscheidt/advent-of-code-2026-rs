@@ -1,5 +1,5 @@
 use adv_code_2026::start_day;
-use anyhow::Result;
+use anyhow::{Result, bail};
 use code_timing_macros::time_snippet;
 use const_format::concatcp;
 use std::cmp::Reverse;
@@ -9,16 +9,25 @@ use std::io::{BufRead, BufReader};
 const DAY: &str = "02";
 const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
 
-fn color_index(c: char) -> Option<usize> {
+fn color_index(c: char) -> Result<usize> {
     match c {
-        'r' => Some(0),
-        'o' => Some(1),
-        'y' => Some(2),
-        'g' => Some(3),
-        'b' => Some(4),
-        'v' => Some(5),
-        _ => None,
+        'r' => Ok(0),
+        'o' => Ok(1),
+        'y' => Ok(2),
+        'g' => Ok(3),
+        'b' => Ok(4),
+        'v' => Ok(5),
+        _ => bail!("invalid color: {c:?}"),
     }
+}
+
+fn parse_colors<R: BufRead>(reader: R) -> Result<Vec<usize>> {
+    let input = std::io::read_to_string(reader)?;
+    input
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .map(color_index)
+        .collect()
 }
 
 fn total_distance<I: IntoIterator<Item = usize>>(indices: I) -> usize {
@@ -32,13 +41,11 @@ fn total_distance<I: IntoIterator<Item = usize>>(indices: I) -> usize {
 }
 
 fn part1<R: BufRead>(reader: R) -> Result<usize> {
-    let input = std::io::read_to_string(reader)?;
-    Ok(total_distance(input.chars().filter_map(color_index)))
+    Ok(total_distance(parse_colors(reader)?))
 }
 
 fn part2<R: BufRead>(reader: R) -> Result<usize> {
-    let input = std::io::read_to_string(reader)?;
-    let mut indices: Vec<usize> = input.chars().filter_map(color_index).collect();
+    let mut indices = parse_colors(reader)?;
     indices.sort_unstable_by_key(|&idx| Reverse(if idx == 0 { 6 } else { idx }));
     Ok(total_distance(indices))
 }
