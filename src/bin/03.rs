@@ -15,40 +15,48 @@ enum Rotation {
 }
 
 struct Grid {
-    cells: Vec<Vec<u8>>,
+    cells: Vec<u8>,
     width: usize,
     height: usize,
 }
 
 impl Grid {
-    fn new(cells: Vec<Vec<u8>>) -> Result<Self> {
-        let height = cells.len();
-        let width = cells.first().map_or(0, Vec::len);
-        ensure!(
-            cells.iter().all(|row| row.len() == width),
-            "grid rows must have equal width"
-        );
+    fn from_reader<R: BufRead>(reader: R) -> Result<Self> {
+        let mut cells = Vec::new();
+        let mut width = None;
+        let mut height = 0;
+
+        for line in reader.lines() {
+            let line = line?;
+            let row = line.as_bytes();
+            match width {
+                Some(w) => ensure!(row.len() == w, "grid rows must have equal width"),
+                None => width = Some(row.len()),
+            }
+            cells.extend_from_slice(row);
+            height += 1;
+        }
+
         Ok(Self {
             cells,
-            width,
+            width: width.unwrap_or(0),
             height,
         })
     }
 
-    fn from_reader<R: BufRead>(reader: R) -> Result<Self> {
-        let cells = reader
-            .lines()
-            .map(|line| Ok(line?.into_bytes()))
-            .collect::<Result<_>>()?;
-        Self::new(cells)
+    fn is_hash_at(&self, x: usize, y: usize) -> bool {
+        self.cells[y * self.width + x] == b'#'
     }
 
-    #[allow(clippy::similar_names)]
+    #[expect(clippy::similar_names)]
     fn count_squares_at(&self, x: usize, y: usize, rotation: Rotation) -> usize {
-        if x >= self.width || y >= self.height || self.cells[y][x] != b'#' {
+        if x >= self.width || y >= self.height || !self.is_hash_at(x, y) {
             return 0;
         }
 
+        // `(x, y)` is the topmost (or top-left when `dy == 0`) vertex of the square;
+        // for `dx >= 1, dy >= 0`, the remaining vertices are `(x + dx, y + dy)`,
+        // `(x - dy, y + dx)`, and `(x + dx - dy, y + dx + dy)`.
         let dx_max = (self.width - x).min(self.height - y) - 1;
         let mut count = 0;
         for dx in 1..=dx_max {
@@ -57,9 +65,9 @@ impl Grid {
                 Rotation::Any => x.min(self.height - 1 - y - dx),
             };
             for dy in 0..=dy_max {
-                if self.cells[y + dy][x + dx] == b'#'
-                    && self.cells[y + dx][x - dy] == b'#'
-                    && self.cells[y + dx + dy][x + dx - dy] == b'#'
+                if self.is_hash_at(x + dx, y + dy)
+                    && self.is_hash_at(x - dy, y + dx)
+                    && self.is_hash_at(x + dx - dy, y + dx + dy)
                 {
                     count += 1;
                 }
