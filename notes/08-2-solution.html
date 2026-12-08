@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Day 8 Part 2 — Backward Index Resolution</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --fg: #1f2328;
+      --muted: #59636e;
+      --border: #d0d7de;
+      --surface: #f6f8fa;
+      --accent: #0969da;
+      --green: #1a7f37;
+      --green-bg: #dafbe1;
+      --amber: #9a6700;
+      --warn-bg: #fff8c5;
+      --warn-border: #d4a72c;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1117;
+        --fg: #e6edf3;
+        --muted: #8b949e;
+        --border: #30363d;
+        --surface: #161b22;
+        --accent: #58a6ff;
+        --green: #3fb950;
+        --green-bg: #122d1b;
+        --amber: #d29922;
+        --warn-bg: #2b2310;
+        --warn-border: #9e6a03;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 2rem 1.25rem 4rem;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+    }
+    main {
+      max-width: 920px;
+      margin: 0 auto;
+    }
+    h1, h2, h3 {
+      line-height: 1.25;
+      margin-top: 2rem;
+      margin-bottom: 0.75rem;
+    }
+    h1 {
+      margin-top: 0;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 1.8rem;
+    }
+    h2 {
+      padding-bottom: 0.35rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 1.35rem;
+    }
+    code, pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.9em;
+    }
+    code {
+      background: var(--surface);
+      padding: 0.15em 0.35em;
+      border-radius: 4px;
+    }
+    pre {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.85rem 1rem;
+      overflow-x: auto;
+    }
+    .callout {
+      background: var(--warn-bg);
+      border-left: 4px solid var(--warn-border);
+      padding: 0.75rem 1rem;
+      border-radius: 4px;
+      margin: 1rem 0;
+    }
+    .math-block {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.9rem 1.1rem;
+      margin: 1rem 0;
+      overflow-x: auto;
+    }
+    math {
+      font-size: 1.05em;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-variant-numeric: tabular-nums;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.5rem 0.7rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface);
+    }
+    .pill {
+      display: inline-block;
+      padding: 0.1em 0.45em;
+      border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-weight: 700;
+      background: var(--green-bg);
+      color: var(--green);
+    }
+    .chain {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88em;
+    }
+    .diagram {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+      margin: 1rem 0;
+      overflow-x: auto;
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 0.75rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+      margin: 1rem 0;
+    }
+    .field label {
+      display: block;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 0.25rem;
+      font-weight: 600;
+    }
+    .field input {
+      width: 100%;
+      padding: 0.45rem 0.6rem;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.9rem;
+    }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: flex-end;
+    }
+    button {
+      background: var(--accent);
+      color: #ffffff;
+      border: none;
+      border-radius: 5px;
+      padding: 0.5rem 0.85rem;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: transparent;
+      color: var(--fg);
+      border: 1px solid var(--border);
+    }
+    button:hover {
+      opacity: 0.9;
+    }
+    .result-banner {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--green);
+      border-radius: 6px;
+      padding: 0.75rem 1rem;
+      margin: 0.75rem 0;
+    }
+    .muted {
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Day 8 Part 2: Backward Index Resolution</h1>
+
+  <h2>1. Why Forward Extension Fails</h2>
+  <p>
+    Building the extended string step by step works for small offsets,
+    but in Part 2, <code>100_000_000_000_000</code> (10<sup>14</sup>) is added to <code>Password start</code>.
+  </p>
+  <div class="callout">
+    Building a string of length ~10<sup>14</sup> requires ~100 TB of memory (for bytes, ~400 TB for Rust <code>char</code>s)
+    and ~1.41 &times; 10<sup>7</sup> steps writing 10<sup>14</sup> characters &mdash; completely infeasible in both time and space.
+  </div>
+  <p>
+    However, we never need the full string &mdash; we only need <strong>16 characters</strong> (or 8 in the example) at known positions.
+    Instead of building the string forward, <code>src/bin/08.rs</code> uses a single backward-lookup function (<code>letter</code>) for <strong>both Part 1 and Part 2</strong>:
+    it maps each target index backward to the earlier position it was copied from, repeating until the index lands inside the original seed.
+  </p>
+
+  <h2>2. The Backward Index Formula</h2>
+  <p>
+    Let <code>size = seed.len()</code>, and use <strong>0-based indices</strong> (so 1-based position <code>p</code> corresponds to <code>idx = p - 1</code>).
+  </p>
+  <p>
+    At step <code>n</code> (<code>n = 1, 2, 3, &hellip;</code>), the algorithm appends <code>n</code> characters by taking the slice
+    <code>S[n - 1 .. 2n - 1]</code>, reversing it, and placing it at the end of <code>S</code>.
+    Subtracting the initial seed length (<code>idx -= size</code>), steps <code>1, &hellip;, n - 1</code> appended
+    <code>1 + 2 + &hellip; + (n - 1) = n(n - 1) / 2</code> characters, so step <code>n</code> writes into the relative range:
+  </p>
+  <div class="math-block">
+    <math display="block">
+      <mrow>
+        <msub><mi>block_start</mi><mi>n</mi></msub>
+        <mo>=</mo>
+        <mfrac>
+          <mrow><mi>n</mi><mo>(</mo><mi>n</mi><mo>-</mo><mn>1</mn><mo>)</mo></mrow>
+          <mn>2</mn>
+        </mfrac>
+        <mspace width="2em"/>
+        <mtext>for relative indices&nbsp;</mtext>
+        <mo>[</mo><msub><mi>block_start</mi><mi>n</mi></msub><mo>,</mo><mspace width="0.3em"/><msub><mi>block_start</mi><mi>n</mi></msub><mo>+</mo><mi>n</mi><mo>)</mo>
+      </mrow>
+    </math>
+  </div>
+
+  <p>Given any 0-based index <code>idx &ge; size</code>, each backtracking iteration performs three steps:</p>
+  <ol>
+    <li>
+      <strong>Subtract the initial seed length:</strong>
+      <code>idx -= size</code> gives the offset past the end of <code>seed</code>.
+    </li>
+    <li>
+      <strong>Find which step <code>n</code> wrote <code>idx</code>:</strong>
+      We want the largest <code>n &ge; 1</code> with <code>n(n - 1) / 2 &le; idx</code>.
+      Solving <code>n<sup>2</sup> - n - 2&thinsp;idx &le; 0</code> gives:
+      <div class="math-block">
+        <math display="block">
+          <mrow>
+            <mi>n</mi>
+            <mo>=</mo>
+            <mrow>
+              <mo>&lfloor;</mo>
+              <mfrac>
+                <mrow>
+                  <mn>1</mn>
+                  <mo>+</mo>
+                  <msqrt><mrow><mn>1</mn><mo>+</mo><mn>8</mn><mo>&thinsp;</mo><mi>idx</mi></mrow></msqrt>
+                </mrow>
+                <mn>2</mn>
+              </mfrac>
+              <mo>&rfloor;</mo>
+            </mrow>
+            <mo>=</mo>
+            <mrow>
+              <mo>&lceil;</mo>
+              <mfrac>
+                <mrow>
+                  <mo>&lfloor;</mo>
+                  <msqrt><mrow><mn>1</mn><mo>+</mo><mn>8</mn><mo>&thinsp;</mo><mi>idx</mi></mrow></msqrt>
+                  <mo>&rfloor;</mo>
+                </mrow>
+                <mn>2</mn>
+              </mfrac>
+              <mo>&rceil;</mo>
+            </mrow>
+          </mrow>
+        </math>
+      </div>
+      In Rust, this is simply <code>(1 + 8 * idx).isqrt().div_ceil(2)</code>, and step <code>n</code> starts at <code>block_start = n * (n - 1) / 2</code>.
+    </li>
+    <li>
+      <strong>Undo the reversal to get the predecessor index:</strong>
+      Step <code>n</code> reversed <code>[n - 1 .. 2n - 1]</code>, so offset <code>idx - block_start</code> maps back to:
+      <div class="math-block">
+        <math display="block">
+          <mrow>
+            <mi>idx</mi><mo>'</mo>
+            <mo>=</mo>
+            <mn>2</mn><mo>(</mo><mi>n</mi><mo>-</mo><mn>1</mn><mo>)</mo>
+            <mo>-</mo>
+            <mo>(</mo><mi>idx</mi><mo>-</mo><mi>block_start</mi><mo>)</mo>
+          </mrow>
+        </math>
+      </div>
+    </li>
+  </ol>
+  <p>
+    Repeat until <code>idx &lt; size</code>, then return <code>seed[idx]</code>.
+  </p>
+
+  <pre>while idx >= size {
+    idx -= size;
+    let n = (1 + 8 * idx).isqrt().div_ceil(2);
+    let block_start = n * (n - 1) / 2;
+    idx = 2 * (n - 1) - (idx - block_start);
+}</pre>
+
+  <h3>Why This Is Fast</h3>
+  <p>
+    Because <code>idx ~ n<sup>2</sup> / 2</code> maps backward to <code>idx' &lt; 2n ~ 2&radic;(2&thinsp;idx)</code>,
+    each step roughly takes the <em>square root</em> of the index:
+  </p>
+  <pre>idx &asymp; 10<sup>14</sup> &rarr; &le; 2.83 &times; 10<sup>7</sup> &rarr; &le; 15,042 &rarr; &le; 346 &rarr; &le; 52 &rarr; &lt; size (seed)</pre>
+  <p>
+    Even for <code>10<sup>14</sup></code>, every character resolves in <strong>5&ndash;6 backward jumps</strong> using <code>O(1)</code> memory.
+  </p>
+
+  <h2>3. Worked Example (Smaller Password Start: 60)</h2>
+  <p>
+    Using the Part 1 example with <code>Seed: abcde</code> (<code>size = 5</code>), <code>Password start: 60</code>, and <code>Password length: 8</code>,
+    we need the characters at 1-based positions <code>60..67</code> (0-based indices <code>59..66</code>).
+  </p>
+
+  <h3>Tracing the First Character (Position 60 &rarr; 0-based <code>idx = 59</code>)</h3>
+  <div class="diagram">
+    <ol>
+      <li>
+        <strong><code>idx = 59</code></strong> (<code>&ge; 5</code>):
+        <code>idx -= 5</code> gives <code>54</code> &rarr;
+        <code>n = &lceil;&lfloor;&radic;(1 + 8&middot;54)&rfloor; / 2&rceil; = &lceil;20 / 2&rceil; = 10</code>.<br>
+        <code>block_start = 10&middot;9/2 = 45</code>, so offset <code>idx - block_start = 54 - 45 = 9</code>.<br>
+        Predecessor: <code>idx = 2(10 - 1) - 9 = <strong>9</strong></code>.
+      </li>
+      <li>
+        <strong><code>idx = 9</code></strong> (<code>&ge; 5</code>):
+        <code>idx -= 5</code> gives <code>4</code> &rarr;
+        <code>n = &lceil;&lfloor;&radic;(1 + 8&middot;4)&rfloor; / 2&rceil; = &lceil;5 / 2&rceil; = 3</code>.<br>
+        <code>block_start = 3&middot;2/2 = 3</code>, so offset <code>idx - block_start = 4 - 3 = 1</code>.<br>
+        Predecessor: <code>idx = 2(3 - 1) - 1 = <strong>3</strong></code>.
+      </li>
+      <li>
+        <strong><code>idx = 3</code></strong> (<code>&lt; 5</code>):
+        Inside the seed <code>"abcde"</code>! <code>seed[3] = <span class="pill">d</span></code>.
+      </li>
+    </ol>
+  </div>
+
+  <h3>Full Trace for All 8 Characters (Positions 60&ndash;67)</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>1-based Pos</th>
+        <th>Start <code>idx</code></th>
+        <th>Backward Jump Chain (<code>idx &rarr; (n, block_start, offset) &rarr; idx'</code>)</th>
+        <th>Seed Index</th>
+        <th>Char</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>60</td>
+        <td><code>59</code></td>
+        <td class="chain">59 &rarr; (n=10, block_start=45, offset=9) &rarr; 9 &rarr; (n=3, block_start=3, offset=1) &rarr; 3</td>
+        <td><code>3</code></td>
+        <td><span class="pill">d</span></td>
+      </tr>
+      <tr>
+        <td>61</td>
+        <td><code>60</code></td>
+        <td class="chain">60 &rarr; (n=11, block_start=55, offset=0) &rarr; 20 &rarr; (n=6, block_start=15, offset=0) &rarr; 10 &rarr; (n=3, block_start=3, offset=2) &rarr; 2</td>
+        <td><code>2</code></td>
+        <td><span class="pill">c</span></td>
+      </tr>
+      <tr>
+        <td>62</td>
+        <td><code>61</code></td>
+        <td class="chain">61 &rarr; (n=11, block_start=55, offset=1) &rarr; 19 &rarr; (n=5, block_start=10, offset=4) &rarr; 4</td>
+        <td><code>4</code></td>
+        <td><span class="pill">e</span></td>
+      </tr>
+      <tr>
+        <td>63</td>
+        <td><code>62</code></td>
+        <td class="chain">62 &rarr; (n=11, block_start=55, offset=2) &rarr; 18 &rarr; (n=5, block_start=10, offset=3) &rarr; 5 &rarr; (n=1, block_start=0, offset=0) &rarr; 0</td>
+        <td><code>0</code></td>
+        <td><span class="pill">a</span></td>
+      </tr>
+      <tr>
+        <td>64</td>
+        <td><code>63</code></td>
+        <td class="chain">63 &rarr; (n=11, block_start=55, offset=3) &rarr; 17 &rarr; (n=5, block_start=10, offset=2) &rarr; 6 &rarr; (n=2, block_start=1, offset=0) &rarr; 2</td>
+        <td><code>2</code></td>
+        <td><span class="pill">c</span></td>
+      </tr>
+      <tr>
+        <td>65</td>
+        <td><code>64</code></td>
+        <td class="chain">64 &rarr; (n=11, block_start=55, offset=4) &rarr; 16 &rarr; (n=5, block_start=10, offset=1) &rarr; 7 &rarr; (n=2, block_start=1, offset=1) &rarr; 1</td>
+        <td><code>1</code></td>
+        <td><span class="pill">b</span></td>
+      </tr>
+      <tr>
+        <td>66</td>
+        <td><code>65</code></td>
+        <td class="chain">65 &rarr; (n=11, block_start=55, offset=5) &rarr; 15 &rarr; (n=5, block_start=10, offset=0) &rarr; 8 &rarr; (n=3, block_start=3, offset=0) &rarr; 4</td>
+        <td><code>4</code></td>
+        <td><span class="pill">e</span></td>
+      </tr>
+      <tr>
+        <td>67</td>
+        <td><code>66</code></td>
+        <td class="chain">66 &rarr; (n=11, block_start=55, offset=6) &rarr; 14 &rarr; (n=4, block_start=6, offset=3) &rarr; 3</td>
+        <td><code>3</code></td>
+        <td><span class="pill">d</span></td>
+      </tr>
+    </tbody>
+  </table>
+  <p>
+    Reading down the last column gives <code><strong>dceacbed</strong></code> &mdash; identical to the result from extending the full string!
+  </p>
+
+  <h2>4. Interactive Backward Tracer</h2>
+  <p class="muted">
+    Try the small start (<code>60</code>), Part 2's example start (<code>100000000000060</code>), or any custom parameters.
+    Uses exact <code>BigInt</code> arithmetic so indices of 10<sup>14</sup>+ have zero precision loss.
+  </p>
+  <div class="controls">
+    <div class="field">
+      <label for="seedInput">Seed</label>
+      <input id="seedInput" type="text" value="abcde">
+    </div>
+    <div class="field">
+      <label for="startInput">Password start (1-based)</label>
+      <input id="startInput" type="text" value="60">
+    </div>
+    <div class="field">
+      <label for="lenInput">Password length</label>
+      <input id="lenInput" type="number" min="1" max="64" value="8">
+    </div>
+    <div class="btn-row">
+      <button id="runBtn" type="button">Trace</button>
+      <button id="presetSmall" type="button" class="secondary">Start = 60</button>
+      <button id="presetLarge" type="button" class="secondary">Start = 10<sup>14</sup> + 60</button>
+    </div>
+  </div>
+
+  <div id="output"></div>
+</main>
+
+<script>
+  function isqrt(n) {
+    if (n < 2n) return n;
+    let x = n;
+    let y = (x + 1n) >> 1n;
+    while (y < x) {
+      x = y;
+      y = (x + n / x) >> 1n;
+    }
+    return x;
+  }
+
+  function traceChar(seed, targetIdx) {
+    const size = BigInt(seed.length);
+    let idx = targetIdx;
+    const hops = [];
+
+    while (idx >= size) {
+      const before = idx;
+      idx -= size;
+      const n = (isqrt(1n + 8n * idx) + 1n) / 2n;
+      const blockStart = (n * (n - 1n)) / 2n;
+      const offset = idx - blockStart;
+      const prev = 2n * (n - 1n) - offset;
+      hops.push({ before, n, blockStart, offset, prev });
+      idx = prev;
+    }
+
+    return {
+      startIdx: targetIdx,
+      hops,
+      seedIdx: Number(idx),
+      ch: seed[Number(idx)],
+    };
+  }
+
+  function render() {
+    const out = document.getElementById("output");
+    const seed = document.getElementById("seedInput").value.trim();
+    const startStr = document.getElementById("startInput").value.trim().replaceAll("_", "");
+    const len = Number(document.getElementById("lenInput").value);
+
+    if (seed.length < 2) {
+      out.innerHTML = `<div class="callout">Please enter a seed with at least 2 characters.</div>`;
+      return;
+    }
+
+    let start1;
+    try {
+      start1 = BigInt(startStr);
+    } catch {
+      out.innerHTML = `<div class="callout">Invalid integer for Password start.</div>`;
+      return;
+    }
+
+    if (start1 < 1n || !Number.isInteger(len) || len < 1 || len > 64) {
+      out.innerHTML = `<div class="callout">Password start must be &ge; 1 and length between 1 and 64.</div>`;
+      return;
+    }
+
+    const traces = [];
+    let password = "";
+    for (let offset = 0n; offset < BigInt(len); offset++) {
+      const t = traceChar(seed, start1 - 1n + offset);
+      password += t.ch;
+      traces.push({ pos: start1 + offset, ...t });
+    }
+
+    const rows = traces.map((t) => {
+      const chain = t.hops.length === 0
+        ? `${t.startIdx} (already in seed)`
+        : t.hops
+            .map((h) => `${h.before} &rarr; (n=${h.n}, block_start=${h.blockStart}, offset=${h.offset})`)
+            .join(" &rarr; ") + ` &rarr; ${t.seedIdx}`;
+      return `
+        <tr>
+          <td>${t.pos}</td>
+          <td><code>${t.startIdx}</code></td>
+          <td class="chain">${chain}</td>
+          <td><code>${t.seedIdx}</code></td>
+          <td><span class="pill">${t.ch}</span></td>
+        </tr>`;
+    }).join("");
+
+    out.innerHTML = `
+      <div class="result-banner">Password: <strong>${password}</strong></div>
+      <table>
+        <thead>
+          <tr>
+            <th>1-based Pos</th>
+            <th>Start <code>idx</code></th>
+            <th>Backward Jump Chain</th>
+            <th>Seed Index</th>
+            <th>Char</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    `;
+  }
+
+  document.getElementById("runBtn").addEventListener("click", render);
+  document.getElementById("presetSmall").addEventListener("click", () => {
+    document.getElementById("seedInput").value = "abcde";
+    document.getElementById("startInput").value = "60";
+    document.getElementById("lenInput").value = "8";
+    render();
+  });
+  document.getElementById("presetLarge").addEventListener("click", () => {
+    document.getElementById("seedInput").value = "abcde";
+    document.getElementById("startInput").value = "100000000000060";
+    document.getElementById("lenInput").value = "8";
+    render();
+  });
+
+  render();
+</script>
+</body>
+</html>

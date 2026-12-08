@@ -8,6 +8,8 @@ use std::io::{BufRead, BufReader};
 const DAY: &str = "08";
 const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
 
+const PART2_OFFSET: usize = 100_000_000_000_000;
+
 #[derive(Debug, PartialEq, Eq)]
 struct Params {
     seed: String,
@@ -65,51 +67,51 @@ fn parse_input<R: BufRead>(reader: R) -> Result<Params> {
     })
 }
 
-fn extend_seed(seed: &str, min_len: usize) -> Result<String> {
-    let mut chars: Vec<char> = seed.chars().collect();
-    let mut step = 1;
-
-    while chars.len() < min_len {
-        let start = step - 1;
-        let end = start + step;
-        ensure!(
-            end <= chars.len(),
-            "string length {} too short for step {step} (need {end})",
-            chars.len()
-        );
-        chars.reserve(step);
-        for i in (start..end).rev() {
-            let ch = chars[i];
-            chars.push(ch);
-        }
-        step += 1;
+/// Resolves the character at 0-based index `idx` by backtracking through extension steps
+/// until landing inside `seed`.
+fn letter(seed: &[char], mut idx: usize) -> Result<char> {
+    let size = seed.len();
+    if idx >= size {
+        ensure!(size >= 2, "seed must have at least 2 chars to extend");
     }
 
-    Ok(chars.into_iter().collect())
+    while idx >= size {
+        // Offset past the initial seed; step `n` writes `n` chars after `n*(n-1)/2` chars.
+        idx -= size;
+
+        // Largest `n >= 1` with `n*(n-1)/2 <= idx`, i.e. the step that wrote index `idx`.
+        let n = (1 + 8 * idx).isqrt().div_ceil(2);
+        let block_start = n * (n - 1) / 2;
+
+        // Step `n` reversed `[n-1 .. 2*n-1]`, so offset `idx - block_start` maps back to `2*(n-1) - (idx - block_start)`.
+        idx = 2 * (n - 1) - (idx - block_start);
+    }
+
+    Ok(seed[idx])
+}
+
+fn password<R: BufRead>(reader: R, offset: usize) -> Result<String> {
+    let params = parse_input(reader)?;
+    let seed: Vec<char> = params.seed.chars().collect();
+    let from = params
+        .password_start
+        .checked_add(offset)
+        .context("password start overflow")?
+        - 1;
+    let to = from
+        .checked_add(params.password_length)
+        .context("password end overflow")?;
+
+    (from..to).map(|i| letter(&seed, i)).collect()
 }
 
 fn part1<R: BufRead>(reader: R) -> Result<String> {
-    let params = parse_input(reader)?;
-    let start = params.password_start - 1;
-    let required_len = start
-        .checked_add(params.password_length)
-        .context("password bounds overflow")?;
-    let extended = extend_seed(&params.seed, required_len)?;
-
-    Ok(extended
-        .chars()
-        .skip(start)
-        .take(params.password_length)
-        .collect())
+    password(reader, 0)
 }
 
-// fn part2<R: BufRead>(reader: R) -> Result<usize> {
-//     // TODO: Solve Part 2 of the puzzle
-//     for line in reader.lines() {
-//         let _line = line?;
-//     }
-//     Ok(0)
-// }
+fn part2<R: BufRead>(reader: R) -> Result<String> {
+    password(reader, PART2_OFFSET)
+}
 
 fn main() -> Result<()> {
     start_day(DAY);
@@ -122,10 +124,10 @@ fn main() -> Result<()> {
     //endregion
 
     //region Part 2
-    // println!("\n=== Part 2 ===");
-    // let input_file = BufReader::new(File::open(INPUT_FILE)?);
-    // let result = time_snippet!(part2(input_file)?);
-    // println!("Result = {result}");
+    println!("\n=== Part 2 ===");
+    let input_file = BufReader::new(File::open(INPUT_FILE)?);
+    let result = time_snippet!(part2(input_file)?);
+    println!("Result = {result}");
     //endregion
 
     Ok(())
@@ -158,25 +160,19 @@ Password length: 8
     }
 
     #[rstest]
-    #[case("abcde", 5, "abcde")]
-    #[case("abcde", 6, "abcdea")]
-    #[case("abcde", 8, "abcdeacb")]
-    #[case("abcde", 11, "abcdeacbedc")]
-    #[case("abcde", 15, "abcdeacbedccaed")]
-    #[case("abcde", 20, "abcdeacbedccaedebcae")]
-    #[case("abcde", 26, "abcdeacbedccaedebcaecdebca")]
-    fn test_extend_seed(
-        #[case] seed: &str,
-        #[case] min_len: usize,
-        #[case] expected: &str,
-    ) -> Result<()> {
-        assert_eq!(expected, extend_seed(seed, min_len)?);
+    #[case(0, 'a')]
+    #[case(4, 'e')]
+    #[case(5, 'a')]
+    #[case(6, 'c')]
+    #[case(7, 'b')]
+    #[case(8, 'e')]
+    #[case(59, 'd')]
+    #[case(60, 'c')]
+    #[case(100_000_000_000_059, 'e')]
+    fn test_letter(#[case] idx: usize, #[case] expected: char) -> Result<()> {
+        let seed: Vec<char> = "abcde".chars().collect();
+        assert_eq!(expected, letter(&seed, idx)?);
         Ok(())
-    }
-
-    #[test]
-    fn test_extend_seed_short_error() {
-        assert!(extend_seed("a", 3).is_err());
     }
 
     #[test]
@@ -193,18 +189,17 @@ Password length: 8
         })
     }
 
-    // #[test]
-    // fn test_part2() -> Result<()> {
-    //     // TODO: Set the expected answer for the test input
-    //     assert_eq!(0, part2(BufReader::new(TEST.as_bytes()))?);
-    //     Ok(())
-    // }
+    #[test]
+    fn test_part2() -> Result<()> {
+        assert_eq!("edebcaac", part2(BufReader::new(TEST.as_bytes()))?);
+        Ok(())
+    }
 
-    // #[test]
-    // fn test_part2_with_input() -> Result<()> {
-    //     with_input(INPUT_FILE, |reader| {
-    //         assert_eq!(0, part2(reader)?);
-    //         Ok(())
-    //     })
-    // }
+    #[test]
+    fn test_part2_with_input() -> Result<()> {
+        with_input(INPUT_FILE, |reader| {
+            assert_eq!("hgqnvjrchhjqrchg", part2(reader)?);
+            Ok(())
+        })
+    }
 }
