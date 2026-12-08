@@ -100,13 +100,13 @@ o??v???y
     #[case("??b?????", 1)]
     #[case("???", 1)]
     fn test_part1_examples(#[case] input: &str, #[case] expected: usize) -> Result<()> {
-        assert_eq!(expected, part1(BufReader::new(input.as_bytes()))?);
+        assert_eq!(expected, part1(input.as_bytes())?);
         Ok(())
     }
 
     #[test]
     fn test_part1() -> Result<()> {
-        assert_eq!(16, part1(BufReader::new(TEST_PART1.as_bytes()))?);
+        assert_eq!(16, part1(TEST_PART1.as_bytes())?);
         Ok(())
     }
 
@@ -137,7 +137,7 @@ b?g??
 
     #[test]
     fn test_part2() -> Result<()> {
-        assert_eq!(16, part2(BufReader::new(TEST_PART2.as_bytes()))?);
+        assert_eq!(16, part2(TEST_PART2.as_bytes())?);
         Ok(())
     }
 

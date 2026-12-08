@@ -194,7 +194,7 @@ mod tests {
 
     #[test]
     fn test_parse_buttons_example() -> Result<()> {
-        let buttons = parse_buttons(BufReader::new(TEST.as_bytes()))?;
+        let buttons = parse_buttons(TEST.as_bytes())?;
         assert_eq!(
             vec![
                 Button::Digit(9),
@@ -238,7 +238,7 @@ mod tests {
 
     #[test]
     fn test_part1() -> Result<()> {
-        assert_eq!(4268, part1(BufReader::new(TEST.as_bytes()))?);
+        assert_eq!(4268, part1(TEST.as_bytes())?);
         Ok(())
     }
 
@@ -252,7 +252,7 @@ mod tests {
 
     #[test]
     fn test_part2() -> Result<()> {
-        assert_eq!(35_332_647, part2(BufReader::new(TEST.as_bytes()))?);
+        assert_eq!(35_332_647, part2(TEST.as_bytes())?);
         Ok(())
     }
 

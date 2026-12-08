@@ -147,7 +147,7 @@ Password length: 8
 
     #[test]
     fn test_parse_input() -> Result<()> {
-        let params = parse_input(BufReader::new(TEST.as_bytes()))?;
+        let params = parse_input(TEST.as_bytes())?;
         assert_eq!(
             Params {
                 seed: "abcde".to_owned(),
@@ -177,7 +177,7 @@ Password length: 8
 
     #[test]
     fn test_part1() -> Result<()> {
-        assert_eq!("dceacbed", part1(BufReader::new(TEST.as_bytes()))?);
+        assert_eq!("dceacbed", part1(TEST.as_bytes())?);
         Ok(())
     }
 
@@ -191,7 +191,7 @@ Password length: 8
 
     #[test]
     fn test_part2() -> Result<()> {
-        assert_eq!("edebcaac", part2(BufReader::new(TEST.as_bytes()))?);
+        assert_eq!("edebcaac", part2(TEST.as_bytes())?);
         Ok(())
     }
 

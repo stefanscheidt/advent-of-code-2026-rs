@@ -56,7 +56,7 @@ mod tests {
     #[test]
     fn test_part1() -> Result<()> {
         // TODO: Set the expected answer for the test input
-        assert_eq!(0, part1(BufReader::new(TEST.as_bytes()))?);
+        assert_eq!(0, part1(TEST.as_bytes())?);
         Ok(())
     }
 
@@ -71,7 +71,7 @@ mod tests {
     // #[test]
     // fn test_part2() -> Result<()> {
     //     // TODO: Set the expected answer for the test input
-    //     assert_eq!(0, part2(BufReader::new(TEST.as_bytes()))?);
+    //     assert_eq!(0, part2(TEST.as_bytes())?);
     //     Ok(())
     // }
 

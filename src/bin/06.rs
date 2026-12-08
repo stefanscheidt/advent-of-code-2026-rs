@@ -308,13 +308,13 @@ mod tests {
 
     #[test]
     fn test_part1_three_by_three() -> Result<()> {
-        assert_eq!(6, part1(BufReader::new(TEST_THREE_BY_THREE.as_bytes()))?);
+        assert_eq!(6, part1(TEST_THREE_BY_THREE.as_bytes())?);
         Ok(())
     }
 
     #[test]
     fn test_part1_five_by_five() -> Result<()> {
-        assert_eq!(13, part1(BufReader::new(TEST_FIVE_BY_FIVE.as_bytes()))?);
+        assert_eq!(13, part1(TEST_FIVE_BY_FIVE.as_bytes())?);
         Ok(())
     }
 
@@ -329,7 +329,7 @@ mod tests {
     #[test]
     fn test_part2_three_by_three() -> Result<()> {
         let result = solve_part2(
-            BufReader::new(TEST_THREE_BY_THREE.as_bytes()),
+            TEST_THREE_BY_THREE.as_bytes(),
             [(1, Coord(11, 20)), (2, Coord(10, 22)), (3, Coord(12, 20))],
             7,
         )?;

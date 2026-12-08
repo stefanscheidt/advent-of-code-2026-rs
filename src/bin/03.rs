@@ -216,7 +216,7 @@ mod tests {
         30
     )]
     fn test_part1(#[case] input: &str, #[case] expected: usize) -> Result<()> {
-        assert_eq!(expected, part1(BufReader::new(input.as_bytes()))?);
+        assert_eq!(expected, part1(input.as_bytes())?);
         Ok(())
     }
 
@@ -318,7 +318,7 @@ mod tests {
         196
     )]
     fn test_part2(#[case] input: &str, #[case] expected: usize) -> Result<()> {
-        assert_eq!(expected, part2(BufReader::new(input.as_bytes()))?);
+        assert_eq!(expected, part2(input.as_bytes())?);
         Ok(())
     }
 

@@ -230,7 +230,7 @@ D is between E and B
 
     #[test]
     fn test_part1() -> Result<()> {
-        assert_eq!("10185,13797", part1(BufReader::new(TEST.as_bytes()))?);
+        assert_eq!("10185,13797", part1(TEST.as_bytes())?);
         Ok(())
     }
 
@@ -243,10 +243,7 @@ D is between E and B
     #[case("F", (9960, 13817))]
     #[case("SHOVEL", (10185, 13797))]
     fn test_example_locations(#[case] name: &str, #[case] expected: Coord) -> Result<()> {
-        assert_eq!(
-            expected,
-            resolve_target(BufReader::new(TEST.as_bytes()), name)?
-        );
+        assert_eq!(expected, resolve_target(TEST.as_bytes(), name)?);
         Ok(())
     }
 
@@ -269,7 +266,7 @@ Q is between N and R
 R is at 100,200
 Q is at 150,250
 ";
-        assert_eq!("200,300", part2(BufReader::new(input.as_bytes()))?);
+        assert_eq!("200,300", part2(input.as_bytes())?);
         Ok(())
     }
 
