@@ -334,7 +334,12 @@ impl Grid {
         best
     }
 
-    fn solve_single_loop(mut self, total_traces: usize) -> Option<Self> {
+    fn solve_single_loop(self) -> Option<Self> {
+        let total_traces = self.total_traces();
+        self.solve_single_loop_rec(total_traces)
+    }
+
+    fn solve_single_loop_rec(mut self, total_traces: usize) -> Option<Self> {
         if self.deduce().is_err() || self.has_closed_subloop(total_traces) {
             return None;
         }
@@ -344,7 +349,7 @@ impl Grid {
         for &trace in cands.as_slice() {
             let mut next = self.clone();
             next.cells[idx] = Tile::Trace(trace);
-            if let Some(solved) = next.solve_single_loop(total_traces) {
+            if let Some(solved) = next.solve_single_loop_rec(total_traces) {
                 return Some(solved);
             }
         }
@@ -393,10 +398,8 @@ fn part1<R: BufRead>(reader: R) -> Result<usize> {
 }
 
 fn part2<R: BufRead>(reader: R) -> Result<usize> {
-    let grid = Grid::from_reader(reader)?;
-    let total_traces = grid.total_traces();
-    let solved = grid
-        .solve_single_loop(total_traces)
+    let solved = Grid::from_reader(reader)?
+        .solve_single_loop()
         .context("no single-loop solution found")?;
     Ok(solved.score())
 }
@@ -534,10 +537,8 @@ LJLJL----J";
     #[case(EXAMPLE2_INPUT, EXAMPLE2_EXPECTED)]
     #[case(EXAMPLE3_INPUT, EXAMPLE3_PART2_EXPECTED)]
     fn test_solve_single_loop_examples(#[case] input: &str, #[case] expected: &str) -> Result<()> {
-        let grid = Grid::from_reader(input.as_bytes())?;
-        let total_traces = grid.total_traces();
-        let solved = grid
-            .solve_single_loop(total_traces)
+        let solved = Grid::from_reader(input.as_bytes())?
+            .solve_single_loop()
             .context("expected solution")?;
         assert_eq!(expected, solved.to_string());
         Ok(())
