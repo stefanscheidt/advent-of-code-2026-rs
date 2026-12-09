@@ -1,5 +1,5 @@
 use adv_code_2026::start_day;
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use code_timing_macros::time_snippet;
 use const_format::concatcp;
 use std::fmt;
@@ -193,7 +193,7 @@ impl Grid {
         (out, len)
     }
 
-    fn deduce(&mut self) -> Result<()> {
+    fn deduce(&mut self) -> std::result::Result<(), (usize, usize)> {
         loop {
             let mut changed = false;
 
@@ -203,12 +203,9 @@ impl Grid {
                 }
 
                 let (cands, len) = self.candidates(idx);
-                ensure!(
-                    len > 0,
-                    "no valid trace at ({}, {})",
-                    idx / self.width,
-                    idx % self.width
-                );
+                if len == 0 {
+                    return Err((idx / self.width, idx % self.width));
+                }
                 if len == 1 {
                     self.cells[idx] = Tile::Trace(cands[0]);
                     changed = true;
@@ -348,7 +345,8 @@ impl fmt::Display for Grid {
 
 fn part1<R: BufRead>(reader: R) -> Result<usize> {
     let mut grid = Grid::from_reader(reader)?;
-    grid.deduce()?;
+    grid.deduce()
+        .map_err(|(r, c)| anyhow!("no valid trace at ({r}, {c})"))?;
     Ok(grid.score())
 }
 
@@ -446,7 +444,8 @@ LJLJL----J";
     #[case(EXAMPLE3_INPUT, EXAMPLE3_EXPECTED)]
     fn test_deduce_examples(#[case] input: &str, #[case] expected: &str) -> Result<()> {
         let mut grid = Grid::from_reader(input.as_bytes())?;
-        grid.deduce()?;
+        grid.deduce()
+            .map_err(|(r, c)| anyhow!("no valid trace at ({r}, {c})"))?;
         assert_eq!(expected, grid.to_string());
         Ok(())
     }
