@@ -115,6 +115,50 @@ impl Tile {
     }
 }
 
+/// Stack-allocated candidate set (at most 6 `Trace` variants) to avoid per-cell
+/// `Vec` heap allocations in the `deduce` and `most_constrained_unknown` hot loops.
+#[derive(Clone, Copy)]
+struct Candidates {
+    buf: [Trace; 6],
+    len: u8,
+}
+
+impl Default for Candidates {
+    fn default() -> Self {
+        Self {
+            buf: [Trace::AboveBelow; 6],
+            len: 0,
+        }
+    }
+}
+
+impl Candidates {
+    fn push(&mut self, trace: Trace) {
+        self.buf[usize::from(self.len)] = trace;
+        self.len += 1;
+    }
+
+    fn len(self) -> usize {
+        usize::from(self.len)
+    }
+
+    const fn is_empty(self) -> bool {
+        self.len == 0
+    }
+
+    const fn single(self) -> Option<Trace> {
+        if self.len == 1 {
+            Some(self.buf[0])
+        } else {
+            None
+        }
+    }
+
+    fn as_slice(&self) -> &[Trace] {
+        &self.buf[..self.len()]
+    }
+}
+
 #[derive(Clone)]
 struct Grid {
     cells: Vec<Tile>,
@@ -178,19 +222,17 @@ impl Grid {
         }
     }
 
-    fn candidates(&self, idx: usize) -> ([Trace; 6], usize) {
-        let mut out = [Trace::AboveBelow; 6];
-        let mut len = 0;
+    fn candidates(&self, idx: usize) -> Candidates {
+        let mut cands = Candidates::default();
         for trace in Trace::ALL {
             if Direction::ALL
                 .into_iter()
                 .all(|dir| self.is_compatible(idx, trace, dir))
             {
-                out[len] = trace;
-                len += 1;
+                cands.push(trace);
             }
         }
-        (out, len)
+        cands
     }
 
     fn deduce(&mut self) -> std::result::Result<(), (usize, usize)> {
@@ -202,12 +244,12 @@ impl Grid {
                     continue;
                 }
 
-                let (cands, len) = self.candidates(idx);
-                if len == 0 {
+                let cands = self.candidates(idx);
+                if cands.is_empty() {
                     return Err((idx / self.width, idx % self.width));
                 }
-                if len == 1 {
-                    self.cells[idx] = Tile::Trace(cands[0]);
+                if let Some(trace) = cands.single() {
+                    self.cells[idx] = Tile::Trace(trace);
                     changed = true;
                 }
             }
@@ -273,17 +315,17 @@ impl Grid {
         false
     }
 
-    fn most_constrained_unknown(&self) -> Option<(usize, [Trace; 6], usize)> {
-        let mut best: Option<(usize, [Trace; 6], usize)> = None;
+    fn most_constrained_unknown(&self) -> Option<(usize, Candidates)> {
+        let mut best: Option<(usize, Candidates)> = None;
 
         for idx in 0..self.cells.len() {
             if self.cells[idx] != Tile::Unknown {
                 continue;
             }
-            let (cands, len) = self.candidates(idx);
-            if best.as_ref().is_none_or(|b| len < b.2) {
-                best = Some((idx, cands, len));
-                if len <= 2 {
+            let cands = self.candidates(idx);
+            if best.is_none_or(|(_, b)| cands.len() < b.len()) {
+                best = Some((idx, cands));
+                if cands.len() <= 2 {
                     return best;
                 }
             }
@@ -296,10 +338,10 @@ impl Grid {
         if self.deduce().is_err() || self.has_closed_subloop(total_traces) {
             return None;
         }
-        let Some((idx, cands, len)) = self.most_constrained_unknown() else {
+        let Some((idx, cands)) = self.most_constrained_unknown() else {
             return Some(self);
         };
-        for &trace in &cands[..len] {
+        for &trace in cands.as_slice() {
             let mut next = self.clone();
             next.cells[idx] = Tile::Trace(trace);
             if let Some(solved) = next.solve_single_loop(total_traces) {
