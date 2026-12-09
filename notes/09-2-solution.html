@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Day 9 Part 2 — DFS with Propagation &amp; Sub-Loop Pruning</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --fg: #1f2328;
+      --muted: #59636e;
+      --border: #d0d7de;
+      --surface: #f6f8fa;
+      --accent: #0969da;
+      --accent-bg: #ddf4ff;
+      --green: #1a7f37;
+      --green-bg: #dafbe1;
+      --amber: #9a6700;
+      --warn-bg: #fff8c5;
+      --warn-border: #d4a72c;
+      --red: #cf222e;
+      --red-bg: #ffebe9;
+      --obs-bg: #24292f;
+      --obs-fg: #8c959f;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1117;
+        --fg: #e6edf3;
+        --muted: #8b949e;
+        --border: #30363d;
+        --surface: #161b22;
+        --accent: #58a6ff;
+        --accent-bg: #132842;
+        --green: #3fb950;
+        --green-bg: #122d1b;
+        --amber: #d29922;
+        --warn-bg: #2b2310;
+        --warn-border: #9e6a03;
+        --red: #f85149;
+        --red-bg: #3b171b;
+        --obs-bg: #21262d;
+        --obs-fg: #6e7681;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 2rem 1.25rem 4rem;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+    }
+    main {
+      max-width: 980px;
+      margin: 0 auto;
+    }
+    h1, h2, h3 {
+      line-height: 1.25;
+      margin-top: 2rem;
+      margin-bottom: 0.75rem;
+    }
+    h1 {
+      margin-top: 0;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 1.8rem;
+    }
+    h2 {
+      padding-bottom: 0.35rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 1.35rem;
+    }
+    code, pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.9em;
+    }
+    code {
+      background: var(--surface);
+      padding: 0.15em 0.35em;
+      border-radius: 4px;
+    }
+    pre {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.85rem 1rem;
+      overflow-x: auto;
+      line-height: 1.45;
+    }
+    .callout {
+      background: var(--warn-bg);
+      border-left: 4px solid var(--warn-border);
+      padding: 0.75rem 1rem;
+      border-radius: 4px;
+      margin: 1rem 0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-variant-numeric: tabular-nums;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.5rem 0.7rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface);
+    }
+    .pill {
+      display: inline-block;
+      padding: 0.1em 0.45em;
+      border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-weight: 700;
+      font-size: 0.85em;
+    }
+    .pill-green { background: var(--green-bg); color: var(--green); }
+    .pill-accent { background: var(--accent-bg); color: var(--accent); }
+    .pill-red { background: var(--red-bg); color: var(--red); }
+    .pill-warn { background: var(--warn-bg); color: var(--amber); }
+
+    .viz-shell {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem;
+      margin: 1.25rem 0;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .toolbar select, .toolbar button {
+      font: inherit;
+      font-size: 0.9rem;
+      padding: 0.4rem 0.75rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--fg);
+      cursor: pointer;
+    }
+    .toolbar button:hover:not(:disabled) {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .toolbar button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    .toolbar button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .toolbar button.primary:hover:not(:disabled) {
+      opacity: 0.92;
+      color: #ffffff;
+    }
+    .step-counter {
+      margin-left: auto;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.9rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .viz-body {
+      display: grid;
+      grid-template-columns: minmax(280px, 1.1fr) minmax(260px, 1fr);
+      gap: 1rem;
+      align-items: start;
+    }
+    @media (max-width: 780px) {
+      .viz-body {
+        grid-template-columns: 1fr;
+      }
+    }
+    .board-wrap {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.75rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.6rem;
+    }
+    .board-wrap svg {
+      width: 100%;
+      max-width: 440px;
+      height: auto;
+      display: block;
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    .swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+      display: inline-block;
+    }
+    .side-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+    .card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.75rem 0.9rem;
+    }
+    .card h3 {
+      margin: 0 0 0.45rem;
+      font-size: 0.95rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.45rem 0.75rem;
+      font-size: 0.88rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .stat-label {
+      color: var(--muted);
+    }
+    .stat-val {
+      font-weight: 700;
+      text-align: right;
+    }
+    .step-log {
+      position: relative;
+      max-height: 280px;
+      overflow-y: auto;
+      overflow-x: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.8rem;
+      line-height: 1.35;
+    }
+    .log-row {
+      flex: 0 0 auto;
+      min-width: max-content;
+      padding: 0.32rem 0.5rem;
+      border-radius: 5px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .log-row:hover {
+      background: var(--surface);
+    }
+    .log-row.active {
+      background: var(--accent-bg);
+      border-color: var(--accent);
+      font-weight: 700;
+    }
+    .scrubber {
+      width: 100%;
+      margin-top: 0.75rem;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Day 9 Part 2 — Constraint-Propagated DFS &amp; Sub-Loop Pruning</h1>
+
+    <p>
+      In Part 1, local neighbor compatibility deduced every trace that was uniquely forced by its
+      4 neighbors, leaving many <code>.</code> cells unresolved. Part 2 adds a global constraint:
+      <strong>all non-<code>#</code> cells must form a single connected closed loop</strong>
+      (a Hamiltonian cycle over every trace cell).
+    </p>
+
+    <div class="callout">
+      <strong>Why DFS instead of BFS?</strong>
+      Grid BFS finds shortest paths rather than full-coverage cycles, and state-space BFS over
+      partial grids blows up memory exponentially on a <code>140×140</code> board.
+      <strong>Backtracking DFS</strong> keeps memory <code>O(depth)</code>, and when paired with
+      constraint propagation and sub-loop pruning, resolves large boards in milliseconds.
+    </div>
+
+    <h2>1. The Algorithm</h2>
+    <p>Each recursive call <code>solve(grid)</code> runs four steps:</p>
+    <ol>
+      <li>
+        <strong>Propagate (<code>deduce</code>):</strong>
+        Repeat Part 1's local neighbor-matching pass until no <code>.</code> cell has a unique
+        candidate. If any <code>.</code> cell drops to <code>0</code> compatible candidates,
+        return immediately (contradiction).
+      </li>
+      <li>
+        <strong>Prune premature sub-loops:</strong>
+        Trace connected components of already-assigned <code>Trace</code> tiles. If a component is
+        <em>closed</em> (none of its open ports touch an <code>Unknown</code> cell) and its size is
+        strictly smaller than <code>total_trace_cells</code>, it is an illegal isolated sub-loop —
+        prune immediately.
+      </li>
+      <li>
+        <strong>Pick the most constrained cell (MRV):</strong>
+        If no <code>.</code> cells remain, the entire board is a single closed loop: return the
+        solved grid. Otherwise, pick an <code>Unknown</code> cell with the <em>fewest</em> compatible
+        <code>Trace</code> candidates (Minimum Remaining Values, typically <code>2</code>).
+      </li>
+      <li>
+        <strong>Branch via DFS:</strong>
+        Clone the grid for each candidate trace at that cell, set it, and recurse. Return the first
+        branch that succeeds.
+      </li>
+    </ol>
+
+<pre><code>fn solve(grid: Grid, total_traces: usize) -> Option&lt;Grid&gt; {
+    if grid.deduce().is_err() {
+        return None; // contradiction: 0 candidates at some cell
+    }
+    if grid.has_closed_subloop(total_traces) {
+        return None; // closed loop smaller than total_traces
+    }
+    let Some((r, c, candidates)) = grid.most_constrained_unknown() else {
+        return Some(grid); // all cells filled and connected in 1 loop
+    };
+    for trace in candidates {
+        let mut next = grid.clone();
+        next.set(r, c, trace);
+        if let Some(solved) = solve(next, total_traces) {
+            return Some(solved);
+        }
+    }
+    None
+}</code></pre>
+
+    <h2>2. Interactive Visualization</h2>
+    <p>
+      Step through the live solver on the puzzle examples. Watch how Part 1 deduction resolves the
+      edges first, how MRV selects cells with only 2 options, and how illegal small loops light up
+      in <span class="pill pill-red">red</span> and get pruned immediately.
+    </p>
+
+    <section class="viz-shell">
+      <div class="toolbar">
+        <select id="presetSelect" aria-label="Choose example">
+          <option value="ex1">Example 1 (6×6 — 34 traces)</option>
+          <option value="ex3">Example 3 (10×10 — 98 traces)</option>
+        </select>
+        <button id="resetBtn" type="button">Reset</button>
+        <button id="prevBtn" type="button">◀ Prev</button>
+        <button id="nextBtn" type="button" class="primary">Next ▶</button>
+        <button id="playBtn" type="button">Play</button>
+        <span class="step-counter" id="stepCounter">Step 1 / 1</span>
+      </div>
+
+      <div class="viz-body">
+        <div class="board-wrap">
+          <svg id="boardSvg" viewBox="0 0 360 360" role="img" aria-label="Grid visualization"></svg>
+          <div class="legend">
+            <span class="legend-item"><span class="swatch" style="background: var(--green-bg); border-color: var(--green);"></span>Deduced</span>
+            <span class="legend-item"><span class="swatch" style="background: var(--accent-bg); border-color: var(--accent);"></span>DFS Guess</span>
+            <span class="legend-item"><span class="swatch" style="background: var(--red-bg); border-color: var(--red);"></span>Pruned Sub-Loop</span>
+            <span class="legend-item"><span class="swatch" style="background: var(--obs-bg);"></span>Obstruction <code>#</code></span>
+          </div>
+          <input id="scrubber" class="scrubber" type="range" min="0" max="0" value="0" aria-label="Step scrubber">
+        </div>
+
+        <div class="side-panel">
+          <div class="card">
+            <h3>Current Action</h3>
+            <div id="actionTitle" style="font-weight: 700; margin-bottom: 0.35rem;"></div>
+            <div id="actionDetail" style="font-size: 0.9rem; color: var(--muted);"></div>
+          </div>
+
+          <div class="card">
+            <h3>State</h3>
+            <div class="stats-grid">
+              <span class="stat-label">DFS Depth</span>
+              <span class="stat-val" id="statDepth">0</span>
+              <span class="stat-label">Resolved Traces</span>
+              <span class="stat-val" id="statResolved">0 / 0</span>
+              <span class="stat-label">Remaining <code>.</code></span>
+              <span class="stat-val" id="statRemaining">0</span>
+              <span class="stat-label">Print Score</span>
+              <span class="stat-val" id="statScore">0</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>DFS Trace</h3>
+            <div id="stepLog" class="step-log"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <h2>3. Walkthrough of Example 1 (6×6)</h2>
+    <p>
+      Example 1 has <code>36 − 2 = 34</code> non-<code>#</code> cells. After Part 1 leaves
+      <code>18</code> unknown cells, the entire Part 2 search finishes in just <strong>3 guesses</strong>:
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th>Depth</th>
+          <th>Event</th>
+          <th>Propagation Result</th>
+          <th>Outcome</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>0</td>
+          <td>Initial <code>deduce()</code></td>
+          <td>Fills 13 border &amp; corner traces</td>
+          <td><span class="pill pill-warn">Stalled (18 <code>.</code> left)</span></td>
+        </tr>
+        <tr>
+          <td>0 → 1</td>
+          <td>Guess <code>(1, 1) = -</code> from <code>[-, 7]</code></td>
+          <td>Forces 10 cells including <code>(1, 2) = J</code></td>
+          <td><span class="pill pill-red">Pruned: 6-tile loop</span></td>
+        </tr>
+        <tr>
+          <td>0 → 1</td>
+          <td>Guess <code>(1, 1) = 7</code> from <code>[-, 7]</code></td>
+          <td>Forces <code>(2, 1) = J</code></td>
+          <td><span class="pill pill-warn">Stalled (16 <code>.</code> left)</span></td>
+        </tr>
+        <tr>
+          <td>1 → 2</td>
+          <td>Guess <code>(1, 2) = |</code> from <code>[|, L]</code></td>
+          <td>Cascades across 10 cells along the right side</td>
+          <td><span class="pill pill-warn">Stalled (5 <code>.</code> left)</span></td>
+        </tr>
+        <tr>
+          <td>2 → 3</td>
+          <td>Guess <code>(3, 1) = -</code> from <code>[-, 7]</code></td>
+          <td>Forces <code>(3, 2) = -</code>, <code>(4, 1) = -</code>, <code>(4, 2) = 7</code></td>
+          <td><span class="pill pill-red">Pruned: 28-tile loop</span></td>
+        </tr>
+        <tr>
+          <td>2 → 3</td>
+          <td>Guess <code>(3, 1) = 7</code> from <code>[-, 7]</code></td>
+          <td>Forces <code>(3, 2) = F</code>, <code>(4, 1) = J</code>, <code>(4, 2) = |</code></td>
+          <td><span class="pill pill-green">Solved (34-tile loop, score 662,985)</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </main>
+
+  <script>
+    const DIRS = [
+      { key: "N", dr: -1, dc: 0, opp: "S" },
+      { key: "E", dr: 0, dc: 1, opp: "W" },
+      { key: "S", dr: 1, dc: 0, opp: "N" },
+      { key: "W", dr: 0, dc: -1, opp: "E" }
+    ];
+
+    const TRACES = {
+      "|": { dirs: new Set(["N", "S"]), weight: 2 },
+      "-": { dirs: new Set(["E", "W"]), weight: 3 },
+      "F": { dirs: new Set(["S", "E"]), weight: 5 },
+      "7": { dirs: new Set(["S", "W"]), weight: 7 },
+      "L": { dirs: new Set(["N", "E"]), weight: 11 },
+      "J": { dirs: new Set(["N", "W"]), weight: 13 }
+    };
+    const TRACE_LIST = ["|", "-", "F", "7", "L", "J"];
+
+    const PRESETS = {
+      ex1: [
+        "...#..",
+        "......",
+        "F...F.",
+        "L..7..",
+        "......",
+        "...#.."
+      ],
+      ex3: [
+        "..........",
+        ".|.F..|...",
+        "..|....-..",
+        "...L.F-..J",
+        "L...#...-.",
+        ".....-...|",
+        "..7#L..|..",
+        "|.........",
+        "..||..-.-.",
+        ".........."
+      ]
+    };
+
+    function cloneGrid(g) {
+      return g.map(row => row.slice());
+    }
+
+    function neighborConn(g, r, c, dir) {
+      const H = g.length, W = g[0].length;
+      const nr = r + dir.dr, nc = c + dir.dc;
+      if (nr < 0 || nr >= H || nc < 0 || nc >= W) return false;
+      const ch = g[nr][nc];
+      if (ch === "#") return false;
+      if (ch === ".") return null;
+      return TRACES[ch].dirs.has(dir.opp);
+    }
+
+    function getCandidates(g, r, c) {
+      const out = [];
+      for (const t of TRACE_LIST) {
+        const dirs = TRACES[t].dirs;
+        let ok = true;
+        for (const d of DIRS) {
+          const req = neighborConn(g, r, c, d);
+          if (req !== null && dirs.has(d.key) !== req) {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) out.push(t);
+      }
+      return out;
+    }
+
+    function runDeduce(g) {
+      const H = g.length, W = g[0].length;
+      const filled = [];
+      while (true) {
+        let changed = false;
+        for (let r = 0; r < H; r++) {
+          for (let c = 0; c < W; c++) {
+            if (g[r][c] !== ".") continue;
+            const cands = getCandidates(g, r, c);
+            if (cands.length === 0) {
+              return { ok: false, contradiction: [r, c], filled };
+            }
+            if (cands.length === 1) {
+              g[r][c] = cands[0];
+              filled.push([r, c]);
+              changed = true;
+            }
+          }
+        }
+        if (!changed) break;
+      }
+      return { ok: true, filled };
+    }
+
+    function findClosedSubloop(g, totalTraces) {
+      const H = g.length, W = g[0].length;
+      const seen = new Set();
+      for (let r = 0; r < H; r++) {
+        for (let c = 0; c < W; c++) {
+          const ch = g[r][c];
+          const k = `${r},${c}`;
+          if (!TRACES[ch] || seen.has(k)) continue;
+          const stack = [[r, c]];
+          const comp = [];
+          let closed = true;
+          while (stack.length > 0) {
+            const [cr, cc] = stack.pop();
+            const ck = `${cr},${cc}`;
+            if (seen.has(ck)) continue;
+            seen.add(ck);
+            comp.push([cr, cc]);
+            for (const d of DIRS) {
+              if (!TRACES[g[cr][cc]].dirs.has(d.key)) continue;
+              const nr = cr + d.dr, nc = cc + d.dc;
+              if (nr < 0 || nr >= H || nc < 0 || nc >= W || g[nr][nc] === "#") {
+                closed = false;
+              } else if (g[nr][nc] === ".") {
+                closed = false;
+              } else if (!seen.has(`${nr},${nc}`)) {
+                stack.push([nr, nc]);
+              }
+            }
+          }
+          if (closed && comp.length < totalTraces) {
+            return comp;
+          }
+        }
+      }
+      return null;
+    }
+
+    function calcScore(g) {
+      let sum = 0;
+      for (let r = 0; r < g.length; r++) {
+        for (let c = 0; c < g[r].length; c++) {
+          const t = TRACES[g[r][c]];
+          if (t) sum += t.weight * (1 + r + 1000 * c);
+        }
+      }
+      return sum;
+    }
+
+    function recordSearch(lines) {
+      const start = lines.map(l => l.split(""));
+      const H = start.length, W = start[0].length;
+      let totalTraces = 0;
+      for (let r = 0; r < H; r++) {
+        for (let c = 0; c < W; c++) {
+          if (start[r][c] !== "#") totalTraces++;
+        }
+      }
+
+      const steps = [];
+      steps.push({
+        grid: cloneGrid(start),
+        depth: 0,
+        kind: "init",
+        title: "Initial input grid",
+        detail: `${totalTraces} non-# cells need to form one closed loop.`,
+        logLabel: "Input grid",
+        deduced: [],
+        guess: null,
+        loop: [],
+        totalTraces
+      });
+
+      function dfs(g, depth, guessCell, guessFrom) {
+        const res = runDeduce(g);
+        if (!res.ok) {
+          steps.push({
+            grid: cloneGrid(g),
+            depth,
+            kind: "prune",
+            title: `Contradiction at (${res.contradiction[0]}, ${res.contradiction[1]})`,
+            detail: `0 valid trace candidates remain after deducing ${res.filled.length} cell(s). Backtracking.`,
+            logLabel: `× Contradiction (${res.contradiction[0]},${res.contradiction[1]})`,
+            deduced: res.filled,
+            guess: guessCell,
+            loop: [res.contradiction],
+            totalTraces
+          });
+          return null;
+        }
+
+        const loop = findClosedSubloop(g, totalTraces);
+        if (loop) {
+          steps.push({
+            grid: cloneGrid(g),
+            depth,
+            kind: "prune",
+            title: `Pruned: premature closed sub-loop of length ${loop.length}`,
+            detail: `Deduced ${res.filled.length} cell(s), forming an isolated ${loop.length}-tile loop (< ${totalTraces}). Backtracking.`,
+            logLabel: `× Prune loop (len ${loop.length})`,
+            deduced: res.filled,
+            guess: guessCell,
+            loop,
+            totalTraces
+          });
+          return null;
+        }
+
+        let best = null;
+        for (let r = 0; r < H; r++) {
+          for (let c = 0; c < W; c++) {
+            if (g[r][c] !== ".") continue;
+            const cands = getCandidates(g, r, c);
+            if (!best || cands.length < best.cands.length) {
+              best = { r, c, cands };
+            }
+          }
+        }
+
+        if (!best) {
+          steps.push({
+            grid: cloneGrid(g),
+            depth,
+            kind: "solved",
+            title: `Solved: single closed loop of ${totalTraces} traces`,
+            detail: `Deduced ${res.filled.length} final cell(s). Total print time = ${calcScore(g).toLocaleString()} µs.`,
+            logLabel: `✓ Solved (${calcScore(g).toLocaleString()} µs)`,
+            deduced: res.filled,
+            guess: guessCell,
+            loop: [],
+            totalTraces
+          });
+          return g;
+        }
+
+        const label = depth === 0
+          ? `Part 1 deduce(): filled ${res.filled.length} cells`
+          : `Deduce (${res.filled.length} forced), stall`;
+        const detail = depth === 0
+          ? `Local neighbor matching filled ${res.filled.length} forced trace(s). Next MRV cell (${best.r}, ${best.c}) has candidates [${best.cands.join(", ")}].`
+          : `After guessing (${guessCell[0]}, ${guessCell[1]}) = ${g[guessCell[0]][guessCell[1]]}, deduction filled ${res.filled.length} cell(s). Next MRV cell (${best.r}, ${best.c}) has [${best.cands.join(", ")}].`;
+
+        steps.push({
+          grid: cloneGrid(g),
+          depth,
+          kind: "deduce",
+          title: label,
+          detail,
+          logLabel: depth === 0 ? `Part 1 deduce (+${res.filled.length})` : `↳ deduce (+${res.filled.length})`,
+          deduced: res.filled,
+          guess: guessCell,
+          loop: [],
+          totalTraces
+        });
+
+        for (const t of best.cands) {
+          const next = cloneGrid(g);
+          next[best.r][best.c] = t;
+          steps.push({
+            grid: cloneGrid(next),
+            depth: depth + 1,
+            kind: "guess",
+            title: `Guess (${best.r}, ${best.c}) = '${t}'`,
+            detail: `MRV chose (${best.r}, ${best.c}) from ${best.cands.length} candidates: [${best.cands.join(", ")}].`,
+            logLabel: `? (${best.r},${best.c}) = ${t} from [${best.cands.join(",")}]`,
+            deduced: [],
+            guess: [best.r, best.c],
+            loop: [],
+            totalTraces
+          });
+          const solved = dfs(next, depth + 1, [best.r, best.c], best.cands);
+          if (solved) return solved;
+        }
+        return null;
+      }
+
+      dfs(cloneGrid(start), 0, null, null);
+      return steps;
+    }
+
+    const svgNS = "http://www.w3.org/2000/svg";
+    let currentPreset = "ex1";
+    let steps = recordSearch(PRESETS[currentPreset]);
+    let idx = 0;
+    let timer = null;
+
+    const presetSelect = document.getElementById("presetSelect");
+    const resetBtn = document.getElementById("resetBtn");
+    const prevBtn = document.getElementById("prevBtn");
+    const nextBtn = document.getElementById("nextBtn");
+    const playBtn = document.getElementById("playBtn");
+    const scrubber = document.getElementById("scrubber");
+    const stepCounter = document.getElementById("stepCounter");
+    const boardSvg = document.getElementById("boardSvg");
+    const actionTitle = document.getElementById("actionTitle");
+    const actionDetail = document.getElementById("actionDetail");
+    const statDepth = document.getElementById("statDepth");
+    const statResolved = document.getElementById("statResolved");
+    const statRemaining = document.getElementById("statRemaining");
+    const statScore = document.getElementById("statScore");
+    const stepLog = document.getElementById("stepLog");
+
+    function svgEl(tag, attrs = {}) {
+      const el = document.createElementNS(svgNS, tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        el.setAttribute(k, v);
+      }
+      return el;
+    }
+
+    function renderLog() {
+      stepLog.innerHTML = "";
+      steps.forEach((s, i) => {
+        const row = document.createElement("div");
+        row.className = "log-row" + (i === idx ? " active" : "");
+        row.style.paddingLeft = `${0.5 + s.depth * 0.75}rem`;
+        row.textContent = s.logLabel;
+        if (s.kind === "prune") row.style.color = "var(--red)";
+        else if (s.kind === "solved") row.style.color = "var(--green)";
+        else if (s.kind === "guess") row.style.color = "var(--accent)";
+        row.addEventListener("click", () => {
+          stopPlay();
+          idx = i;
+          render();
+        });
+        stepLog.appendChild(row);
+      });
+    }
+
+    function render() {
+      const s = steps[idx];
+      const g = s.grid;
+      const H = g.length, W = g[0].length;
+      const cell = 44;
+      const pad = 20;
+      const totalW = pad * 2 + W * cell;
+      const totalH = pad * 2 + H * cell;
+      boardSvg.setAttribute("viewBox", `0 0 ${totalW} ${totalH}`);
+      boardSvg.innerHTML = "";
+
+      const deducedSet = new Set(s.deduced.map(([r, c]) => `${r},${c}`));
+      const loopSet = new Set(s.loop.map(([r, c]) => `${r},${c}`));
+      const guessKey = s.guess ? `${s.guess[0]},${s.guess[1]}` : null;
+
+      // Axis labels
+      for (let c = 0; c < W; c++) {
+        const txt = svgEl("text", {
+          x: pad + c * cell + cell / 2,
+          y: 13,
+          "text-anchor": "middle",
+          "font-size": "11",
+          fill: "var(--muted)",
+          "font-family": "ui-monospace, monospace"
+        });
+        txt.textContent = String(c);
+        boardSvg.appendChild(txt);
+      }
+      for (let r = 0; r < H; r++) {
+        const txt = svgEl("text", {
+          x: 10,
+          y: pad + r * cell + cell / 2 + 4,
+          "text-anchor": "middle",
+          "font-size": "11",
+          fill: "var(--muted)",
+          "font-family": "ui-monospace, monospace"
+        });
+        txt.textContent = String(r);
+        boardSvg.appendChild(txt);
+      }
+
+      let resolved = 0;
+      let remaining = 0;
+
+      for (let r = 0; r < H; r++) {
+        for (let c = 0; c < W; c++) {
+          const ch = g[r][c];
+          const x = pad + c * cell;
+          const y = pad + r * cell;
+          const cx = x + cell / 2;
+          const cy = y + cell / 2;
+          const k = `${r},${c}`;
+
+          if (TRACES[ch]) resolved++;
+          else if (ch === ".") remaining++;
+
+          let fill = "var(--bg)";
+          let stroke = "var(--border)";
+          let strokeWidth = "1";
+          let wireColor = "var(--fg)";
+
+          if (ch === "#") {
+            fill = "var(--obs-bg)";
+          } else if (loopSet.has(k)) {
+            fill = "var(--red-bg)";
+            stroke = "var(--red)";
+            strokeWidth = "1.75";
+            wireColor = "var(--red)";
+          } else if (s.kind === "solved") {
+            fill = "var(--green-bg)";
+            wireColor = "var(--green)";
+          } else if (k === guessKey) {
+            fill = "var(--accent-bg)";
+            stroke = "var(--accent)";
+            strokeWidth = "1.75";
+            wireColor = "var(--accent)";
+          } else if (deducedSet.has(k)) {
+            fill = "var(--green-bg)";
+            stroke = "var(--green)";
+            strokeWidth = "1.5";
+            wireColor = "var(--green)";
+          }
+
+          boardSvg.appendChild(svgEl("rect", {
+            x, y, width: cell, height: cell,
+            fill, stroke, "stroke-width": strokeWidth
+          }));
+
+          if (ch === "#") {
+            const hash = svgEl("text", {
+              x: cx, y: cy + 5,
+              "text-anchor": "middle",
+              "font-size": "16",
+              "font-weight": "700",
+              fill: "var(--obs-fg)",
+              "font-family": "ui-monospace, monospace"
+            });
+            hash.textContent = "#";
+            boardSvg.appendChild(hash);
+          } else if (ch === ".") {
+            boardSvg.appendChild(svgEl("circle", {
+              cx, cy, r: 3, fill: "var(--muted)", opacity: "0.6"
+            }));
+          } else {
+            const dirs = TRACES[ch].dirs;
+            const dParts = [];
+            if (dirs.has("N")) dParts.push(`M ${cx} ${cy} L ${cx} ${y}`);
+            if (dirs.has("S")) dParts.push(`M ${cx} ${cy} L ${cx} ${y + cell}`);
+            if (dirs.has("W")) dParts.push(`M ${cx} ${cy} L ${x} ${cy}`);
+            if (dirs.has("E")) dParts.push(`M ${cx} ${cy} L ${x + cell} ${cy}`);
+            boardSvg.appendChild(svgEl("path", {
+              d: dParts.join(" "),
+              fill: "none",
+              stroke: wireColor,
+              "stroke-width": "5.5",
+              "stroke-linecap": "round",
+              "stroke-linejoin": "round"
+            }));
+            boardSvg.appendChild(svgEl("circle", {
+              cx, cy, r: 2.75, fill: wireColor
+            }));
+          }
+        }
+      }
+
+      stepCounter.textContent = `Step ${idx + 1} / ${steps.length}`;
+      scrubber.max = String(steps.length - 1);
+      scrubber.value = String(idx);
+      prevBtn.disabled = idx === 0;
+      nextBtn.disabled = idx === steps.length - 1;
+
+      actionTitle.textContent = s.title;
+      actionDetail.textContent = s.detail;
+      statDepth.textContent = String(s.depth);
+      statResolved.textContent = `${resolved} / ${s.totalTraces}`;
+      statRemaining.textContent = String(remaining);
+      statScore.textContent = `${calcScore(g).toLocaleString()} µs`;
+
+      const rows = stepLog.children;
+      for (let i = 0; i < rows.length; i++) {
+        rows[i].classList.toggle("active", i === idx);
+      }
+      const row = rows[idx];
+      if (row) {
+        const top = row.offsetTop;
+        const bottom = top + row.offsetHeight;
+        if (top < stepLog.scrollTop) {
+          stepLog.scrollTop = top;
+        } else if (bottom > stepLog.scrollTop + stepLog.clientHeight) {
+          stepLog.scrollTop = bottom - stepLog.clientHeight;
+        }
+      }
+    }
+
+    function stopPlay() {
+      if (timer !== null) {
+        clearInterval(timer);
+        timer = null;
+        playBtn.textContent = "Play";
+      }
+    }
+
+    presetSelect.addEventListener("change", () => {
+      stopPlay();
+      currentPreset = presetSelect.value;
+      steps = recordSearch(PRESETS[currentPreset]);
+      idx = 0;
+      renderLog();
+      render();
+    });
+
+    resetBtn.addEventListener("click", () => {
+      stopPlay();
+      idx = 0;
+      render();
+    });
+
+    prevBtn.addEventListener("click", () => {
+      stopPlay();
+      if (idx > 0) { idx--; render(); }
+    });
+
+    nextBtn.addEventListener("click", () => {
+      stopPlay();
+      if (idx < steps.length - 1) { idx++; render(); }
+    });
+
+    playBtn.addEventListener("click", () => {
+      if (timer !== null) {
+        stopPlay();
+        return;
+      }
+      if (idx === steps.length - 1) idx = 0;
+      playBtn.textContent = "Pause";
+      timer = setInterval(() => {
+        if (idx < steps.length - 1) {
+          idx++;
+          render();
+        } else {
+          stopPlay();
+        }
+      }, 950);
+    });
+
+    scrubber.addEventListener("input", () => {
+      stopPlay();
+      idx = Number(scrubber.value);
+      render();
+    });
+
+    renderLog();
+    render();
+  </script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 use adv_code_2026::start_day;
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use code_timing_macros::time_snippet;
 use const_format::concatcp;
 use std::fmt;
@@ -115,80 +115,103 @@ impl Tile {
     }
 }
 
+#[derive(Clone)]
 struct Grid {
-    rows: Vec<Vec<Tile>>,
+    cells: Vec<Tile>,
+    width: usize,
+    height: usize,
 }
 
 impl Grid {
     fn from_reader<R: BufRead>(reader: R) -> Result<Self> {
-        let mut rows = Vec::new();
+        let mut cells = Vec::new();
+        let mut width = None;
+        let mut height = 0;
+
         for line in reader.lines() {
             let line = line?;
             let trimmed = line.trim();
-            if !trimmed.is_empty() {
-                rows.push(
-                    trimmed
-                        .chars()
-                        .map(Tile::from_char)
-                        .collect::<Result<_>>()?,
-                );
+            if trimmed.is_empty() {
+                continue;
             }
+            let start = cells.len();
+            for ch in trimmed.chars() {
+                cells.push(Tile::from_char(ch)?);
+            }
+            let row_len = cells.len() - start;
+            match width {
+                Some(w) => ensure!(row_len == w, "grid rows must have equal width"),
+                None => width = Some(row_len),
+            }
+            height += 1;
         }
-        Ok(Self { rows })
+
+        Ok(Self {
+            cells,
+            width: width.unwrap_or(0),
+            height,
+        })
     }
 
-    fn neighbor(&self, r: usize, c: usize, dir: Direction) -> Tile {
-        let (nr, nc) = match dir {
-            Direction::North if r > 0 => (r - 1, c),
-            Direction::East => (r, c + 1),
-            Direction::South => (r + 1, c),
-            Direction::West if c > 0 => (r, c - 1),
-            _ => return Tile::Obstruction,
-        };
-        self.rows
-            .get(nr)
-            .and_then(|row| row.get(nc))
-            .copied()
-            .unwrap_or(Tile::Obstruction)
+    const fn neighbor_index(&self, idx: usize, dir: Direction) -> Option<usize> {
+        let r = idx / self.width;
+        let c = idx % self.width;
+        match dir {
+            Direction::North if r > 0 => Some(idx - self.width),
+            Direction::East if c + 1 < self.width => Some(idx + 1),
+            Direction::South if r + 1 < self.height => Some(idx + self.width),
+            Direction::West if c > 0 => Some(idx - 1),
+            _ => None,
+        }
     }
 
-    fn is_compatible(&self, r: usize, c: usize, trace: Trace, dir: Direction) -> bool {
-        match self.neighbor(r, c, dir) {
+    fn neighbor(&self, idx: usize, dir: Direction) -> Tile {
+        self.neighbor_index(idx, dir)
+            .map_or(Tile::Obstruction, |nidx| self.cells[nidx])
+    }
+
+    fn is_compatible(&self, idx: usize, trace: Trace, dir: Direction) -> bool {
+        match self.neighbor(idx, dir) {
             Tile::Obstruction => !trace.connects(dir),
             Tile::Trace(other) => trace.connects(dir) == other.connects(dir.opposite()),
             Tile::Unknown => true,
         }
     }
 
+    fn candidates(&self, idx: usize) -> ([Trace; 6], usize) {
+        let mut out = [Trace::AboveBelow; 6];
+        let mut len = 0;
+        for trace in Trace::ALL {
+            if Direction::ALL
+                .into_iter()
+                .all(|dir| self.is_compatible(idx, trace, dir))
+            {
+                out[len] = trace;
+                len += 1;
+            }
+        }
+        (out, len)
+    }
+
     fn deduce(&mut self) -> Result<()> {
         loop {
             let mut changed = false;
 
-            for r in 0..self.rows.len() {
-                for c in 0..self.rows[r].len() {
-                    if self.rows[r][c] != Tile::Unknown {
-                        continue;
-                    }
+            for idx in 0..self.cells.len() {
+                if self.cells[idx] != Tile::Unknown {
+                    continue;
+                }
 
-                    let mut match_count = 0_usize;
-                    let mut unique = None;
-                    for trace in Trace::ALL {
-                        if Direction::ALL
-                            .into_iter()
-                            .all(|dir| self.is_compatible(r, c, trace, dir))
-                        {
-                            match_count += 1;
-                            unique = Some(trace);
-                        }
-                    }
-
-                    ensure!(match_count > 0, "no valid trace at ({r}, {c})");
-                    if match_count == 1
-                        && let Some(trace) = unique
-                    {
-                        self.rows[r][c] = Tile::Trace(trace);
-                        changed = true;
-                    }
+                let (cands, len) = self.candidates(idx);
+                ensure!(
+                    len > 0,
+                    "no valid trace at ({}, {})",
+                    idx / self.width,
+                    idx % self.width
+                );
+                if len == 1 {
+                    self.cells[idx] = Tile::Trace(cands[0]);
+                    changed = true;
                 }
             }
 
@@ -200,18 +223,107 @@ impl Grid {
         Ok(())
     }
 
+    fn total_traces(&self) -> usize {
+        self.cells
+            .iter()
+            .filter(|&&tile| tile != Tile::Obstruction)
+            .count()
+    }
+
+    fn has_closed_subloop(&self, total_traces: usize) -> bool {
+        let mut visited = vec![false; self.cells.len()];
+        let mut stack = Vec::new();
+
+        for idx in 0..self.cells.len() {
+            if visited[idx] || !matches!(self.cells[idx], Tile::Trace(_)) {
+                continue;
+            }
+
+            visited[idx] = true;
+            stack.push(idx);
+            let mut comp_len = 0_usize;
+            let mut closed = true;
+
+            while let Some(cur) = stack.pop() {
+                comp_len += 1;
+                if let Tile::Trace(trace) = self.cells[cur] {
+                    for dir in Direction::ALL {
+                        if !trace.connects(dir) {
+                            continue;
+                        }
+                        let Some(nidx) = self.neighbor_index(cur, dir) else {
+                            closed = false;
+                            continue;
+                        };
+                        match self.cells[nidx] {
+                            Tile::Trace(_) => {
+                                if !visited[nidx] {
+                                    visited[nidx] = true;
+                                    stack.push(nidx);
+                                }
+                            }
+                            Tile::Unknown | Tile::Obstruction => closed = false,
+                        }
+                    }
+                }
+            }
+
+            if closed && comp_len < total_traces {
+                return true;
+            }
+        }
+
+        false
+    }
+
+    fn most_constrained_unknown(&self) -> Option<(usize, [Trace; 6], usize)> {
+        let mut best: Option<(usize, [Trace; 6], usize)> = None;
+
+        for idx in 0..self.cells.len() {
+            if self.cells[idx] != Tile::Unknown {
+                continue;
+            }
+            let (cands, len) = self.candidates(idx);
+            if best.as_ref().is_none_or(|b| len < b.2) {
+                best = Some((idx, cands, len));
+                if len <= 2 {
+                    return best;
+                }
+            }
+        }
+
+        best
+    }
+
+    fn solve_single_loop(mut self, total_traces: usize) -> Option<Self> {
+        if self.deduce().is_err() || self.has_closed_subloop(total_traces) {
+            return None;
+        }
+        let Some((idx, cands, len)) = self.most_constrained_unknown() else {
+            return Some(self);
+        };
+        for &trace in &cands[..len] {
+            let mut next = self.clone();
+            next.cells[idx] = Tile::Trace(trace);
+            if let Some(solved) = next.solve_single_loop(total_traces) {
+                return Some(solved);
+            }
+        }
+        None
+    }
+
     fn score(&self) -> usize {
-        self.rows
+        self.cells
             .iter()
             .enumerate()
-            .flat_map(|(r, row)| {
-                row.iter().enumerate().filter_map(move |(c, &tile)| {
-                    if let Tile::Trace(trace) = tile {
-                        Some(trace.print_time() * (1 + r + 1000 * c))
-                    } else {
-                        None
-                    }
-                })
+            .filter_map(|(idx, &tile)| {
+                if let Tile::Trace(trace) = tile {
+                    let r = idx / self.width;
+                    let c = idx % self.width;
+                    Some(trace.print_time() * (1 + r + 1000 * c))
+                } else {
+                    None
+                }
             })
             .sum()
     }
@@ -219,7 +331,10 @@ impl Grid {
 
 impl fmt::Display for Grid {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for (i, row) in self.rows.iter().enumerate() {
+        if self.width == 0 {
+            return Ok(());
+        }
+        for (i, row) in self.cells.chunks(self.width).enumerate() {
             if i > 0 {
                 writeln!(f)?;
             }
@@ -237,13 +352,14 @@ fn part1<R: BufRead>(reader: R) -> Result<usize> {
     Ok(grid.score())
 }
 
-// fn part2<R: BufRead>(reader: R) -> Result<usize> {
-//     // TODO: Solve Part 2 of the puzzle
-//     for line in reader.lines() {
-//         let _line = line?;
-//     }
-//     Ok(0)
-// }
+fn part2<R: BufRead>(reader: R) -> Result<usize> {
+    let grid = Grid::from_reader(reader)?;
+    let total_traces = grid.total_traces();
+    let solved = grid
+        .solve_single_loop(total_traces)
+        .context("no single-loop solution found")?;
+    Ok(solved.score())
+}
 
 fn main() -> Result<()> {
     start_day(DAY);
@@ -256,10 +372,10 @@ fn main() -> Result<()> {
     //endregion
 
     //region Part 2
-    // println!("\n=== Part 2 ===");
-    // let input_file = BufReader::new(File::open(INPUT_FILE)?);
-    // let result = time_snippet!(part2(input_file)?);
-    // println!("Result = {result}");
+    println!("\n=== Part 2 ===");
+    let input_file = BufReader::new(File::open(INPUT_FILE)?);
+    let result = time_snippet!(part2(input_file)?);
+    println!("Result = {result}");
     //endregion
 
     Ok(())
@@ -352,18 +468,54 @@ LJLJL----J";
         })
     }
 
-    // #[test]
-    // fn test_part2() -> Result<()> {
-    //     // TODO: Set the expected answer for the test input
-    //     assert_eq!(0, part2(TEST.as_bytes())?);
-    //     Ok(())
-    // }
+    const EXAMPLE1_PART2_EXPECTED: &str = "\
+F-7#F7
+L7|FJ|
+FJLJFJ
+L7F7L7
+FJ|L7|
+L-J#LJ";
 
-    // #[test]
-    // fn test_part2_with_input() -> Result<()> {
-    //     with_input(INPUT_FILE, |reader| {
-    //         assert_eq!(0, part2(reader)?);
-    //         Ok(())
-    //     })
-    // }
+    const EXAMPLE3_PART2_EXPECTED: &str = "\
+F7F-7F7F-7
+|||FJ||L7|
+||||FJL-J|
+|LJLJF---J
+L--7#L---7
+F--JF-7F7|
+|F7#L7||||
+|||F7|LJLJ
+|||||L---7
+LJLJL----J";
+
+    #[rstest]
+    #[case(EXAMPLE1_INPUT, EXAMPLE1_PART2_EXPECTED)]
+    #[case(EXAMPLE2_INPUT, EXAMPLE2_EXPECTED)]
+    #[case(EXAMPLE3_INPUT, EXAMPLE3_PART2_EXPECTED)]
+    fn test_solve_single_loop_examples(#[case] input: &str, #[case] expected: &str) -> Result<()> {
+        let grid = Grid::from_reader(input.as_bytes())?;
+        let total_traces = grid.total_traces();
+        let solved = grid
+            .solve_single_loop(total_traces)
+            .context("expected solution")?;
+        assert_eq!(expected, solved.to_string());
+        Ok(())
+    }
+
+    #[rstest]
+    #[case(EXAMPLE1_INPUT, 662_985)]
+    #[case(EXAMPLE2_INPUT, 50_104)]
+    #[case(EXAMPLE3_INPUT, 2_663_193)]
+    fn test_part2_examples(#[case] input: &str, #[case] expected: usize) -> Result<()> {
+        assert_eq!(expected, part2(input.as_bytes())?);
+        Ok(())
+    }
+
+    #[test]
+    fn test_part2_with_input() -> Result<()> {
+        with_input(INPUT_FILE, |reader| {
+            assert_eq!(8_736_912_679, part2(reader)?);
+            Ok(())
+        })
+    }
 }
