@@ -307,14 +307,12 @@
     </div>
 
     <h2>1. The Algorithm</h2>
-    <p>Each recursive call <code>solve(grid)</code> runs four steps:</p>
+    <p>
+      First, run initial constraint propagation (<code>deduce</code>) once across the grid so every
+      remaining <code>.</code> cell has at least <code>2</code> compatible candidates. Then each
+      recursive DFS step <code>solve_rec(grid)</code> runs:
+    </p>
     <ol>
-      <li>
-        <strong>Propagate (<code>deduce</code>):</strong>
-        Repeat Part 1's local neighbor-matching pass until no <code>.</code> cell has a unique
-        candidate. If any <code>.</code> cell drops to <code>0</code> compatible candidates,
-        return immediately (contradiction).
-      </li>
       <li>
         <strong>Prune premature sub-loops:</strong>
         Trace connected components of already-assigned <code>Trace</code> tiles. If a component is
@@ -329,26 +327,40 @@
         <code>Trace</code> candidates (Minimum Remaining Values, typically <code>2</code>).
       </li>
       <li>
-        <strong>Branch via DFS:</strong>
-        Clone the grid for each candidate trace at that cell, set it, and recurse. Return the first
-        branch that succeeds.
+        <strong>Guess &amp; worklist-propagate (<code>propagate</code>):</strong>
+        For each candidate trace at that cell, clone the grid, assign the candidate, and seed a
+        worklist with only its 4 orthogonal <code>Unknown</code> neighbors. Popping from the
+        worklist resolves any newly forced neighbor and pushes <em>its</em> unknown neighbors in
+        turn — running in <code>O(cells_deduced)</code> instead of rescanning the entire board. If
+        any cell drops to <code>0</code> candidates, prune that branch immediately; otherwise
+        recurse.
       </li>
     </ol>
 
-<pre><code>fn solve(grid: Grid, total_traces: usize) -> Option&lt;Grid&gt; {
+<pre><code>fn solve(mut grid: Grid) -&gt; Option&lt;Grid&gt; {
     if grid.deduce().is_err() {
-        return None; // contradiction: 0 candidates at some cell
+        return None; // initial contradiction
     }
+    let total_traces = grid.total_traces();
+    solve_rec(grid, total_traces)
+}
+
+fn solve_rec(grid: Grid, total_traces: usize) -&gt; Option&lt;Grid&gt; {
     if grid.has_closed_subloop(total_traces) {
         return None; // closed loop smaller than total_traces
     }
-    let Some((r, c, candidates)) = grid.most_constrained_unknown() else {
+    let Some((idx, cands)) = grid.most_constrained_unknown() else {
         return Some(grid); // all cells filled and connected in 1 loop
     };
-    for trace in candidates {
+    let mut worklist = Vec::new();
+    for &amp;trace in cands.as_slice() {
         let mut next = grid.clone();
-        next.set(r, c, trace);
-        if let Some(solved) = solve(next, total_traces) {
+        next.set(idx, trace);
+        worklist.clear();
+        next.enqueue_unknown_neighbors(idx, &amp;mut worklist);
+        if next.propagate(&amp;mut worklist).is_ok()
+            &amp;&amp; let Some(solved) = solve_rec(next, total_traces)
+        {
             return Some(solved);
         }
     }

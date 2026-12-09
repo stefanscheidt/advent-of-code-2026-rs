@@ -235,31 +235,43 @@ impl Grid {
         cands
     }
 
-    fn deduce(&mut self) -> std::result::Result<(), (usize, usize)> {
-        loop {
-            let mut changed = false;
+    fn enqueue_unknown_neighbors(&self, idx: usize, worklist: &mut Vec<usize>) {
+        for dir in Direction::ALL {
+            if let Some(nidx) = self.neighbor_index(idx, dir)
+                && self.cells[nidx] == Tile::Unknown
+            {
+                worklist.push(nidx);
+            }
+        }
+    }
 
-            for idx in 0..self.cells.len() {
-                if self.cells[idx] != Tile::Unknown {
-                    continue;
-                }
-
-                let cands = self.candidates(idx);
-                if cands.is_empty() {
-                    return Err((idx / self.width, idx % self.width));
-                }
-                if let Some(trace) = cands.single() {
-                    self.cells[idx] = Tile::Trace(trace);
-                    changed = true;
-                }
+    /// Resolves forced `Unknown` cells reachable from `worklist` until no more
+    /// single-candidate cells remain or a contradiction (0 candidates) is found.
+    fn propagate(&mut self, worklist: &mut Vec<usize>) -> std::result::Result<(), (usize, usize)> {
+        while let Some(idx) = worklist.pop() {
+            if self.cells[idx] != Tile::Unknown {
+                continue;
             }
 
-            if !changed {
-                break;
+            let cands = self.candidates(idx);
+            if cands.is_empty() {
+                return Err((idx / self.width, idx % self.width));
+            }
+            if let Some(trace) = cands.single() {
+                self.cells[idx] = Tile::Trace(trace);
+                // Resolving `idx` can constrain its remaining unknown neighbors.
+                self.enqueue_unknown_neighbors(idx, worklist);
             }
         }
 
         Ok(())
+    }
+
+    fn deduce(&mut self) -> std::result::Result<(), (usize, usize)> {
+        let mut worklist: Vec<usize> = (0..self.cells.len())
+            .filter(|&idx| self.cells[idx] == Tile::Unknown)
+            .collect();
+        self.propagate(&mut worklist)
     }
 
     fn total_traces(&self) -> usize {
@@ -334,22 +346,33 @@ impl Grid {
         best
     }
 
-    fn solve_single_loop(self) -> Option<Self> {
+    fn solve_single_loop(mut self) -> Option<Self> {
+        // Run full-board propagation once so every remaining Unknown has >= 2 candidates.
+        if self.deduce().is_err() {
+            return None;
+        }
         let total_traces = self.total_traces();
         self.solve_single_loop_rec(total_traces)
     }
 
-    fn solve_single_loop_rec(mut self, total_traces: usize) -> Option<Self> {
-        if self.deduce().is_err() || self.has_closed_subloop(total_traces) {
+    fn solve_single_loop_rec(self, total_traces: usize) -> Option<Self> {
+        if self.has_closed_subloop(total_traces) {
             return None;
         }
         let Some((idx, cands)) = self.most_constrained_unknown() else {
             return Some(self);
         };
+
+        let mut worklist = Vec::new();
         for &trace in cands.as_slice() {
             let mut next = self.clone();
             next.cells[idx] = Tile::Trace(trace);
-            if let Some(solved) = next.solve_single_loop_rec(total_traces) {
+            // Only neighbors of the guessed cell (and cascading deductions) can lose candidates.
+            worklist.clear();
+            next.enqueue_unknown_neighbors(idx, &mut worklist);
+            if next.propagate(&mut worklist).is_ok()
+                && let Some(solved) = next.solve_single_loop_rec(total_traces)
+            {
                 return Some(solved);
             }
         }
