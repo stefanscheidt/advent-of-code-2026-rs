@@ -53,10 +53,12 @@ impl Region {
             height += 1;
         }
 
-        ensure!(!cells.is_empty(), "empty region");
+        let Some(width) = width else {
+            bail!("empty region");
+        };
         Ok(Self {
             cells,
-            width: width.unwrap_or(0),
+            width,
             height,
             robots,
         })
@@ -81,11 +83,11 @@ impl Region {
 }
 
 fn parse_regions<R: BufRead>(reader: R) -> Result<Vec<Region>> {
+    let input = std::io::read_to_string(reader)?;
     let mut regions = Vec::new();
     let mut current = Vec::new();
 
-    for line in reader.lines() {
-        let line = line?;
+    for line in input.lines() {
         let trimmed = line.trim();
         if trimmed.is_empty() {
             if !current.is_empty() {
@@ -93,7 +95,7 @@ fn parse_regions<R: BufRead>(reader: R) -> Result<Vec<Region>> {
                 current.clear();
             }
         } else {
-            current.push(trimmed.to_owned());
+            current.push(trimmed);
         }
     }
 
