@@ -237,15 +237,18 @@ fn min_broadcast_steps_to_shelter(region: &Region) -> Result<usize> {
         }
 
         let cur_state = Rc::clone(&states[id as usize]);
-        for dir in [0, 1, 2, 3] {
+        'dirs: for dir in [0, 1, 2, 3] {
             next_state.clear();
             let mut nh = 0u32;
             let mut moved = false;
             for &pos in cur_state.iter() {
                 let npos = transitions[pos as usize][dir];
+                let Some(d) = dist[npos as usize] else {
+                    continue 'dirs;
+                };
                 moved |= npos != pos;
                 next_state.push(npos);
-                nh = nh.max(dist[npos as usize].unwrap_or(u32::MAX));
+                nh = nh.max(d);
             }
             if !moved {
                 continue;
