@@ -68,17 +68,74 @@ impl Region {
         r * self.width + c
     }
 
-    fn neighbors(&self, idx: usize) -> impl Iterator<Item = usize> {
+    // Returns the 4-way neighbor cell indices in fixed `[Up, Down, Left, Right]`
+    // order, with `None` for out-of-bounds directions. `broadcast_transitions`
+    // relies on this ordering so transition slots match the 4 broadcast directions.
+    const fn adjacent(&self, idx: usize) -> [Option<usize>; 4] {
         let r = idx / self.width;
         let c = idx % self.width;
         [
-            (r > 0).then(|| idx - self.width),
-            (r + 1 < self.height).then(|| idx + self.width),
-            (c > 0).then(|| idx - 1),
-            (c + 1 < self.width).then(|| idx + 1),
+            if r > 0 { Some(idx - self.width) } else { None },
+            if r + 1 < self.height {
+                Some(idx + self.width)
+            } else {
+                None
+            },
+            if c > 0 { Some(idx - 1) } else { None },
+            if c + 1 < self.width {
+                Some(idx + 1)
+            } else {
+                None
+            },
         ]
-        .into_iter()
-        .flatten()
+    }
+
+    fn neighbors(&self, idx: usize) -> impl Iterator<Item = usize> {
+        self.adjacent(idx).into_iter().flatten()
+    }
+
+    // Uses a multi-source reverse BFS starting from all shelters ('S') to compute
+    // the shortest single-robot distance from every reachable cell to a shelter.
+    fn distances_from_shelters(&self) -> Vec<Option<u32>> {
+        let mut dist = vec![None; self.cells.len()];
+        let mut queue = VecDeque::new();
+
+        for (idx, &cell) in self.cells.iter().enumerate() {
+            if cell == b'S' {
+                dist[idx] = Some(0);
+                queue.push_back((idx, 0u32));
+            }
+        }
+
+        while let Some((idx, d)) = queue.pop_front() {
+            for nidx in self.neighbors(idx) {
+                if self.cells[nidx] != b'#' && dist[nidx].is_none() {
+                    dist[nidx] = Some(d + 1);
+                    queue.push_back((nidx, d + 1));
+                }
+            }
+        }
+
+        dist
+    }
+
+    // Precomputes, for every cell and each of the 4 broadcast directions (U, D, L, R),
+    // the resulting cell index (moving if passable, otherwise staying in place).
+    fn broadcast_transitions(&self) -> Result<Vec<[u32; 4]>> {
+        let n = self.cells.len();
+        let mut transitions = Vec::with_capacity(n);
+        for idx in 0..n {
+            let mut row = [0u32; 4];
+            for (slot, target) in row.iter_mut().zip(self.adjacent(idx)) {
+                let dest = match target {
+                    Some(nidx) if self.cells[nidx] != b'#' => nidx,
+                    _ => idx,
+                };
+                *slot = u32::try_from(dest).context("cell index overflowed u32")?;
+            }
+            transitions.push(row);
+        }
+        Ok(transitions)
     }
 }
 
@@ -107,36 +164,11 @@ fn parse_regions<R: BufRead>(reader: R) -> Result<Vec<Region>> {
     Ok(regions)
 }
 
-// Uses a multi-source reverse BFS starting from all shelters ('S') to compute
-// the shortest single-robot distance from every reachable cell to a shelter.
-fn distances_from_shelters(region: &Region) -> Vec<Option<u32>> {
-    let mut dist = vec![None; region.cells.len()];
-    let mut queue = VecDeque::new();
-
-    for (idx, &cell) in region.cells.iter().enumerate() {
-        if cell == b'S' {
-            dist[idx] = Some(0);
-            queue.push_back((idx, 0u32));
-        }
-    }
-
-    while let Some((idx, d)) = queue.pop_front() {
-        for nidx in region.neighbors(idx) {
-            if region.cells[nidx] != b'#' && dist[nidx].is_none() {
-                dist[nidx] = Some(d + 1);
-                queue.push_back((nidx, d + 1));
-            }
-        }
-    }
-
-    dist
-}
-
 // Assumes each robot in a region is separated into its own walled-off component
 // with its own shelter, so independent single-robot distances from shelters
 // cannot cause collisions or shelter conflicts.
 fn min_independent_steps_to_shelter(region: &Region) -> Result<usize> {
-    let dist = distances_from_shelters(region);
+    let dist = region.distances_from_shelters();
     let mut total = 0usize;
     for &start in &region.robots {
         let steps = dist[region.index(start)]
@@ -160,33 +192,6 @@ fn part1<R: BufRead>(reader: R) -> Result<usize> {
     Ok(product)
 }
 
-// Precomputes, for every cell and each of the 4 broadcast directions (U, D, L, R),
-// the resulting cell index (moving if passable, otherwise staying in place).
-fn broadcast_transitions(region: &Region) -> Result<Vec<[u32; 4]>> {
-    let n = region.cells.len();
-    let mut transitions = Vec::with_capacity(n);
-    for idx in 0..n {
-        let r = idx / region.width;
-        let c = idx % region.width;
-        let targets = [
-            (r > 0).then(|| idx - region.width),
-            (r + 1 < region.height).then(|| idx + region.width),
-            (c > 0).then(|| idx - 1),
-            (c + 1 < region.width).then(|| idx + 1),
-        ];
-        let mut row = [0u32; 4];
-        for (slot, target) in row.iter_mut().zip(targets) {
-            let dest = match target {
-                Some(nidx) if region.cells[nidx] != b'#' => nidx,
-                _ => idx,
-            };
-            *slot = u32::try_from(dest).context("cell index overflowed u32")?;
-        }
-        transitions.push(row);
-    }
-    Ok(transitions)
-}
-
 // Guided joint A* for broadcast mode: all robots move simultaneously on each
 // instruction, scored by f = g + h, where:
 // - g is the number of instructions taken so far,
@@ -197,7 +202,7 @@ fn min_broadcast_steps_to_shelter(region: &Region) -> Result<usize> {
         return Ok(0);
     }
 
-    let dist = distances_from_shelters(region);
+    let dist = region.distances_from_shelters();
     let start_vec: Vec<u32> = region
         .robots
         .iter()
@@ -210,7 +215,7 @@ fn min_broadcast_steps_to_shelter(region: &Region) -> Result<usize> {
         h0 = h0.max(d);
     }
 
-    let transitions = broadcast_transitions(region)?;
+    let transitions = region.broadcast_transitions()?;
     let start: Rc<[u32]> = Rc::from(start_vec);
     let mut states: Vec<Rc<[u32]>> = vec![Rc::clone(&start)];
     let mut state_ids: HashMap<Rc<[u32]>, u32> = HashMap::new();
@@ -383,7 +388,7 @@ mod tests {
         #[case] expected: Option<u32>,
     ) -> Result<()> {
         let region = Region::from_lines(EXAMPLE_REGION_1.lines())?;
-        let dist = distances_from_shelters(&region);
+        let dist = region.distances_from_shelters();
         assert_eq!(expected, dist[region.index(pos)]);
         Ok(())
     }
@@ -397,7 +402,7 @@ mod tests {
         #[case] expected: Vec<Option<u32>>,
     ) -> Result<()> {
         let region = Region::from_lines(region_str.lines())?;
-        let dist = distances_from_shelters(&region);
+        let dist = region.distances_from_shelters();
         let actual: Vec<Option<u32>> = region
             .robots
             .iter()
