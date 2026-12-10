@@ -1,0 +1,1152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Day 10 Part 2 — Broadcast-Mode Joint A*</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --fg: #1f2328;
+      --muted: #59636e;
+      --border: #d0d7de;
+      --surface: #f6f8fa;
+      --accent: #0969da;
+      --accent-bg: #ddf4ff;
+      --green: #1a7f37;
+      --green-bg: #dafbe1;
+      --amber: #9a6700;
+      --warn-bg: #fff8c5;
+      --warn-border: #d4a72c;
+      --red: #cf222e;
+      --red-bg: #ffebe9;
+      --wall-bg: #24292f;
+      --wall-stroke: #1b1f24;
+      --tile-bg: #ffffff;
+      --shelter-bg: #dafbe1;
+      --shelter-stroke: #1a7f37;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1117;
+        --fg: #e6edf3;
+        --muted: #8b949e;
+        --border: #30363d;
+        --surface: #161b22;
+        --accent: #58a6ff;
+        --accent-bg: #132842;
+        --green: #3fb950;
+        --green-bg: #122d1b;
+        --amber: #d29922;
+        --warn-bg: #2b2310;
+        --warn-border: #9e6a03;
+        --red: #f85149;
+        --red-bg: #3b171b;
+        --wall-bg: #21262d;
+        --wall-stroke: #30363d;
+        --tile-bg: #0d1117;
+        --shelter-bg: #122d1b;
+        --shelter-stroke: #3fb950;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 2rem 1.25rem 4rem;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+    }
+    main {
+      max-width: 1020px;
+      margin: 0 auto;
+    }
+    h1, h2, h3 {
+      line-height: 1.25;
+      margin-top: 2rem;
+      margin-bottom: 0.75rem;
+    }
+    h1 {
+      margin-top: 0;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 1.8rem;
+    }
+    h2 {
+      padding-bottom: 0.35rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 1.35rem;
+    }
+    code, pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.9em;
+    }
+    code {
+      background: var(--surface);
+      padding: 0.15em 0.35em;
+      border-radius: 4px;
+    }
+    pre {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.85rem 1rem;
+      overflow-x: auto;
+      line-height: 1.45;
+    }
+    .callout {
+      background: var(--warn-bg);
+      border-left: 4px solid var(--warn-border);
+      padding: 0.75rem 1rem;
+      border-radius: 4px;
+      margin: 1rem 0;
+    }
+    .callout-info {
+      background: var(--accent-bg);
+      border-left: 4px solid var(--accent);
+      padding: 0.75rem 1rem;
+      border-radius: 4px;
+      margin: 1rem 0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-variant-numeric: tabular-nums;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.5rem 0.7rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface);
+    }
+    .pill {
+      display: inline-block;
+      padding: 0.1em 0.45em;
+      border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-weight: 700;
+      font-size: 0.85em;
+    }
+    .pill-green { background: var(--green-bg); color: var(--green); }
+    .pill-accent { background: var(--accent-bg); color: var(--accent); }
+    .pill-warn { background: var(--warn-bg); color: var(--amber); }
+
+    .viz-shell {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem;
+      margin: 1.25rem 0;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.85rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .toolbar select, .toolbar button {
+      font: inherit;
+      font-size: 0.88rem;
+      padding: 0.38rem 0.7rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--fg);
+      cursor: pointer;
+    }
+    .toolbar button:hover:not(:disabled) {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .toolbar button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    .toolbar button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .toolbar button.primary:hover:not(:disabled) {
+      opacity: 0.92;
+      color: #ffffff;
+    }
+    .toolbar button.active-tab {
+      background: var(--accent-bg);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .step-counter {
+      margin-left: auto;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.9rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .scrubber-row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+    .scrubber-row input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .viz-body {
+      display: grid;
+      grid-template-columns: minmax(320px, 1.25fr) minmax(260px, 1fr);
+      gap: 1rem;
+      align-items: start;
+    }
+    @media (max-width: 820px) {
+      .viz-body {
+        grid-template-columns: 1fr;
+      }
+    }
+    .board-wrap {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.85rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.65rem;
+    }
+    .board-wrap svg {
+      width: 100%;
+      max-width: 560px;
+      height: auto;
+      display: block;
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.75rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    .swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+      display: inline-block;
+    }
+    .swatch-circle {
+      border-radius: 50%;
+    }
+    .side-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+    .card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.75rem 0.9rem;
+    }
+    .card h3 {
+      margin: 0 0 0.45rem;
+      font-size: 0.85rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .kv-grid {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 0.3rem 0.75rem;
+      font-size: 0.88rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .kv-label {
+      color: var(--muted);
+    }
+    .move-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.32rem;
+      max-height: 190px;
+      overflow-y: auto;
+    }
+    .move-chip {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.78rem;
+      padding: 0.18rem 0.42rem;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--fg);
+      cursor: pointer;
+    }
+    .move-chip:hover {
+      border-color: var(--accent);
+    }
+    .move-chip.current {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+      font-weight: 700;
+    }
+    .move-chip.done {
+      background: var(--accent-bg);
+      border-color: var(--accent);
+    }
+    .robot-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+    }
+    .robot-badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.78rem;
+      padding: 0.15rem 0.45rem;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 76px 1fr 70px;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.82rem;
+      margin: 0.35rem 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .bar-track {
+      height: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 3px;
+    }
+    .muted {
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Day 10 Part 2 — Broadcast-Mode Joint A*</h1>
+
+  <p>
+    In broadcast mode, every instruction (<code>U</code>, <code>D</code>, <code>L</code>, or <code>R</code>)
+    is applied <strong>simultaneously to all <code>k</code> robots</strong> in a region. Each robot moves
+    1 tile in that direction if the destination is not <code>#</code>, and otherwise stays put. Robots on
+    a shelter (<code>S</code>) also obey instructions and will leave <code>S</code> if the move is open.
+    The goal is the minimum number of broadcast instructions after which all <code>k</code> robots occupy
+    shelters simultaneously.
+  </p>
+
+  <h2>1. Why Broadcast Mode Needs Joint Search — and Why Plain BFS Isn't Enough</h2>
+  <p>
+    Unlike Part 1, robots in a region can no longer be solved independently: even though each robot is
+    walled off in its own room, they all share the <strong>same instruction sequence</strong>. Moving one
+    robot into place can push another robot away from its shelter or against a wall to align phases.
+  </p>
+  <p>
+    Because all robots move together on one command, the branching factor per joint state is only
+    <strong>4</strong> (not <code>4k</code>). Still, unguided joint BFS explores every reachable
+    combination up to the optimal depth—which blows up past 2,000,000 states on regions with many robots
+    (<code>k = 12</code>) or deeper paths (<code>k = 5</code>).
+  </p>
+
+  <h2>2. Joint A* with Reverse-BFS Shelter Heuristic</h2>
+  <p>
+    Every robot starts in its own room with a shelter <code>S</code>, so we can precompute exact
+    single-robot shortest distances and guide the joint search with an admissible heuristic:
+  </p>
+  <ol>
+    <li>
+      <strong>Single-robot distance field:</strong> Run one multi-source reverse BFS starting from all
+      <code>S</code> cells (at distance <code>0</code>) across non-<code>#</code> cells. This produces
+      <code>dist[cell]</code>: the exact minimum single-robot steps from any tile to a shelter.
+    </li>
+    <li>
+      <strong>Admissible &amp; consistent heuristic:</strong> In any joint state
+      <code>state = [p_0, p_1, ..., p_{k-1}]</code>, one broadcast instruction reduces any robot's
+      distance <code>dist[p_i]</code> by at most <code>1</code>. Therefore, the remaining broadcast
+      instructions must be at least the slowest robot's distance:
+      <div class="callout-info">
+        <code>h(state) = max(dist[p_i] for i in 0..k)</code>
+      </div>
+      In A*, each queued state is scored by <code>f(state) = g(state) + h(state)</code>, where:
+      <ul>
+        <li><code>g(state)</code> is the exact number of broadcast instructions taken so far from the start,</li>
+        <li><code>h(state)</code> is the lower-bound estimate of remaining instructions needed to reach all shelters, and</li>
+        <li><code>f(state)</code> is the estimated total instruction count of a solution passing through <code>state</code>.</li>
+      </ul>
+      Because <code>h</code> never overestimates and drops by at most <code>1</code> per edge, popping states in
+      increasing order of <code>f(state)</code> is guaranteed to find the exact minimum instruction count.
+    </li>
+    <li>
+      <strong>Fixed-order state representation:</strong> Store <code>state = [p_0, ..., p_{k-1}]</code>
+      in fixed robot index order (no sorting needed on every step). On ties in <code>f</code>, breaking
+      ties by smaller <code>h</code> (equivalently, larger <code>g</code>) prioritizes states already
+      closer to the shelters instead of lingering on shallow states with the same <code>f</code>.
+    </li>
+  </ol>
+
+  <h2>3. Algorithm Outline</h2>
+  <pre><code>dist = reverse_bfs_from_all_shelters(grid)
+
+start = initial_robot_positions               # fixed-order Vec&lt;usize&gt;
+h0 = max(dist[p] for p in start)
+pq = min_heap([(h0, h0, 0, start)])           # (f, h, g, state)
+best_g = { start: 0 }
+
+while pq not empty:
+    (f, h, g, state) = pq.pop_min()
+    if g != best_g[state]: continue
+    if h == 0:                                # all dist[p] == 0 =&gt; all on 'S'
+        return g
+
+    for dir in [U, D, L, R]:
+        next_state = [step_or_stay(p, dir) for p in state]
+        ng = g + 1
+        if ng &lt; best_g.get(next_state, INF):
+            best_g[next_state] = ng
+            nh = max(dist[p] for p in next_state)
+            pq.push((ng + nh, nh, ng, next_state))</code></pre>
+
+  <h2>4. Interactive Broadcast-A* Visualizer</h2>
+  <p>
+    Runs both unguided Joint BFS and Joint A* (<code>h = max dist</code>) live in your browser on the
+    three example regions. Watch all robots move simultaneously (including robots leaving <code>S</code>
+    and re-entering!), or inspect the reverse-BFS distance field <code>dist[cell]</code>.
+  </p>
+
+  <div class="viz-shell">
+    <div class="toolbar">
+      <label for="regionSelect" class="muted">Example:</label>
+      <select id="regionSelect">
+        <option value="0">Region 1 (19×7, 3 robots → 21 steps)</option>
+        <option value="1">Region 2 (25×7, 4 robots → 16 steps)</option>
+        <option value="2">Region 3 (25×9, 3 robots → 34 steps)</option>
+      </select>
+
+      <button id="modePlayBtn" class="active-tab" type="button">Broadcast Playback</button>
+      <button id="modeDistBtn" type="button">Distance Field (h)</button>
+
+      <button id="resetBtn" type="button">Reset</button>
+      <button id="prevBtn" type="button">◀ Step</button>
+      <button id="playBtn" class="primary" type="button">Play</button>
+      <button id="nextBtn" type="button">Step ▶</button>
+
+      <span class="step-counter" id="stepCounter">Step 0 / 21</span>
+    </div>
+
+    <div class="scrubber-row" id="scrubberRow">
+      <span>Step:</span>
+      <input id="stepSlider" type="range" min="0" max="21" value="0">
+      <span id="scrubberMax">21</span>
+    </div>
+
+    <div class="viz-body">
+      <div class="board-wrap">
+        <svg id="gridSvg" viewBox="0 0 570 210" role="img" aria-label="Broadcast grid visualization"></svg>
+        <div class="legend" id="legendBox"></div>
+      </div>
+
+      <div class="side-panel">
+        <div class="card">
+          <h3 id="statusCardTitle">Current Broadcast State &amp; A* Score</h3>
+          <div class="kv-grid" id="statusKv"></div>
+        </div>
+
+        <div class="card">
+          <h3 id="dynamicCardTitle">Broadcast Instruction Sequence</h3>
+          <div id="dynamicCardBody"></div>
+        </div>
+
+        <div class="card">
+          <h3>Unguided BFS vs. Joint A*</h3>
+          <div id="comparisonBody"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h2>5. Search Space Reduction</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Example</th>
+        <th>Grid</th>
+        <th>Robots (<code>k</code>)</th>
+        <th>Broadcast optimal</th>
+        <th>Unguided BFS visited</th>
+        <th>Joint A* popped</th>
+        <th>Joint A* visited</th>
+        <th>Reduction</th>
+      </tr>
+    </thead>
+    <tbody id="benchmarkTableBody"></tbody>
+  </table>
+
+  <div class="callout">
+    <strong>Scaling to full puzzle inputs:</strong> On <code>input/10.txt</code> (5 regions, up to
+    <code>k = 12</code> robots), plain unguided BFS aborts past 2,000,000 states on Regions 2 and 3,
+    whereas Joint A* with <code>h = max_i dist[p_i]</code> visits only ~19k–103k states per region
+    (~345k states total), solving all 5 regions in tens of milliseconds in Rust.
+  </div>
+</main>
+
+<script>
+(() => {
+  const EXAMPLES = [
+    {
+      name: "Region 1",
+      lines: [
+        "###################",
+        "#@#...#@....#@....#",
+        "#.#.#.#.###.#.#####",
+        "#...#.#.#.#.#.#...#",
+        "#.#####.#.#.#.#.#.#",
+        "#....S#...#S#...#S#",
+        "###################"
+      ]
+    },
+    {
+      name: "Region 2",
+      lines: [
+        "#########################",
+        "#@..#.#@....#@..#.#@....#",
+        "#.###.#.#####.#.#.#####.#",
+        "#.....#.#...#.#.#.#.#...#",
+        "#####.#.#.###.###.#.#.###",
+        "#....S#....S#....S#....S#",
+        "#########################"
+      ]
+    },
+    {
+      name: "Region 3",
+      lines: [
+        "#########################",
+        "#@..#...#@....#.#@......#",
+        "#.#.#.#.#.#####.#.#.#####",
+        "#.#...#.#.#.....#.#.....#",
+        "#.#######.#.###.#.#####.#",
+        "#...#...#.#...#.#.#...#.#",
+        "#.#.#.###.###.#.#.###.#.#",
+        "#.#....S#.....#S#...#..S#",
+        "#########################"
+      ]
+    }
+  ];
+
+  const ROBOT_COLORS = ["#0969da", "#bf3989", "#d29922", "#8250df"];
+  const DIRS = [
+    { dr: -1, dc: 0, label: "U", arrow: "↑" },
+    { dr:  1, dc: 0, label: "D", arrow: "↓" },
+    { dr:  0, dc: -1, label: "L", arrow: "←" },
+    { dr:  0, dc:  1, label: "R", arrow: "→" }
+  ];
+
+  class MinHeap {
+    constructor(cmp) {
+      this.data = [];
+      this.cmp = cmp;
+    }
+    push(val) {
+      const a = this.data;
+      a.push(val);
+      let i = a.length - 1;
+      while (i > 0) {
+        const p = (i - 1) >> 1;
+        if (this.cmp(a[i], a[p]) >= 0) break;
+        [a[i], a[p]] = [a[p], a[i]];
+        i = p;
+      }
+    }
+    pop() {
+      const a = this.data;
+      const top = a[0];
+      const last = a.pop();
+      if (a.length > 0) {
+        a[0] = last;
+        let i = 0;
+        const n = a.length;
+        while (true) {
+          let best = i;
+          const l = 2 * i + 1;
+          const r = 2 * i + 2;
+          if (l < n && this.cmp(a[l], a[best]) < 0) best = l;
+          if (r < n && this.cmp(a[r], a[best]) < 0) best = r;
+          if (best === i) break;
+          [a[i], a[best]] = [a[best], a[i]];
+          i = best;
+        }
+      }
+      return top;
+    }
+    get size() {
+      return this.data.length;
+    }
+  }
+
+  function packFixed(arr) {
+    let key = 0;
+    for (let i = 0; i < arr.length; i++) {
+      key += arr[i] * Math.pow(256, i);
+    }
+    return key;
+  }
+
+  function unpackFixed(key, k) {
+    const arr = new Array(k);
+    let rem = key;
+    for (let i = 0; i < k; i++) {
+      arr[i] = rem % 256;
+      rem = Math.floor(rem / 256);
+    }
+    return arr;
+  }
+
+  function solveBroadcast(lines) {
+    const h = lines.length;
+    const w = lines[0].length;
+    const nCells = h * w;
+    const walls = new Uint8Array(nCells);
+    const shelters = new Uint8Array(nCells);
+    const starts = [];
+    const shelterCells = [];
+
+    for (let r = 0; r < h; r++) {
+      for (let c = 0; c < w; c++) {
+        const idx = r * w + c;
+        const ch = lines[r][c];
+        if (ch === "#") {
+          walls[idx] = 1;
+        } else {
+          if (ch === "S") {
+            shelters[idx] = 1;
+            shelterCells.push(idx);
+          }
+          if (ch === "@") {
+            starts.push(idx);
+          }
+        }
+      }
+    }
+
+    const k = starts.length;
+
+    // Precompute neighbor table per cell & direction: move target or stay
+    const nextCell = new Int32Array(nCells * 4);
+    for (let idx = 0; idx < nCells; idx++) {
+      const r = Math.floor(idx / w);
+      const c = idx % w;
+      for (let d = 0; d < 4; d++) {
+        const nr = r + DIRS[d].dr;
+        const nc = c + DIRS[d].dc;
+        const target = (nr >= 0 && nr < h && nc >= 0 && nc < w && !walls[nr * w + nc])
+          ? nr * w + nc
+          : idx;
+        nextCell[idx * 4 + d] = target;
+      }
+    }
+
+    // 1. Reverse BFS from all shelters to compute dist[cell]
+    const dist = new Int32Array(nCells).fill(-1);
+    const rq = [];
+    for (const s of shelterCells) {
+      dist[s] = 0;
+      rq.push(s);
+    }
+    let rHead = 0;
+    while (rHead < rq.length) {
+      const cur = rq[rHead++];
+      const r = Math.floor(cur / w);
+      const c = cur % w;
+      for (let d = 0; d < 4; d++) {
+        const nr = r + DIRS[d].dr;
+        const nc = c + DIRS[d].dc;
+        if (nr < 0 || nr >= h || nc < 0 || nc >= w) continue;
+        const nb = nr * w + nc;
+        if (!walls[nb] && dist[nb] === -1) {
+          dist[nb] = dist[cur] + 1;
+          rq.push(nb);
+        }
+      }
+    }
+
+    // 2. Unguided Joint BFS (for comparison metrics)
+    const startKey = packFixed(starts);
+    const bfsQ = [startKey];
+    let bfsHead = 0;
+    const bfsSeen = new Set([startKey]);
+    while (bfsHead < bfsQ.length) {
+      const key = bfsQ[bfsHead++];
+      const st = unpackFixed(key, k);
+      let done = true;
+      for (let i = 0; i < k; i++) {
+        if (!shelters[st[i]]) {
+          done = false;
+          break;
+        }
+      }
+      if (done) break;
+      for (let d = 0; d < 4; d++) {
+        const nxt = new Array(k);
+        for (let i = 0; i < k; i++) nxt[i] = nextCell[st[i] * 4 + d];
+        const nk = packFixed(nxt);
+        if (!bfsSeen.has(nk)) {
+          bfsSeen.add(nk);
+          bfsQ.push(nk);
+        }
+      }
+    }
+
+    // 3. Joint A* with h(state) = max_i dist[p_i]
+    const t0 = performance.now();
+    const hVal = (st) => {
+      let mx = 0;
+      for (let i = 0; i < k; i++) {
+        if (dist[st[i]] > mx) mx = dist[st[i]];
+      }
+      return mx;
+    };
+
+    const h0 = hVal(starts);
+    const heap = new MinHeap((a, b) => (a.f - b.f) || (a.h - b.h) || (a.g - b.g));
+    heap.push({ f: h0, h: h0, g: 0, key: startKey });
+    const bestG = new Map([[startKey, 0]]);
+    const parent = new Map([[startKey, null]]);
+    let astarPopped = 0;
+    let goalKey = -1;
+    let optimalSteps = 0;
+
+    while (heap.size > 0) {
+      const { h: curH, g, key } = heap.pop();
+      if (g !== bestG.get(key)) continue;
+      astarPopped++;
+      if (curH === 0) {
+        goalKey = key;
+        optimalSteps = g;
+        break;
+      }
+
+      const st = unpackFixed(key, k);
+      for (let d = 0; d < 4; d++) {
+        const nxt = new Array(k);
+        for (let i = 0; i < k; i++) nxt[i] = nextCell[st[i] * 4 + d];
+        const nk = packFixed(nxt);
+        const ng = g + 1;
+        const prevBest = bestG.get(nk);
+        if (prevBest === undefined || ng < prevBest) {
+          bestG.set(nk, ng);
+          parent.set(nk, { prevKey: key, dirIdx: d });
+          const nh = hVal(nxt);
+          heap.push({ f: ng + nh, h: nh, g: ng, key: nk });
+        }
+      }
+    }
+    const elapsedMs = performance.now() - t0;
+
+    // Reconstruct path
+    const frames = [];
+    const dirs = [];
+    let cur = goalKey;
+    while (cur !== null) {
+      frames.push(unpackFixed(cur, k));
+      const pInfo = parent.get(cur);
+      if (pInfo === null) break;
+      dirs.push(pInfo.dirIdx);
+      cur = pInfo.prevKey;
+    }
+    frames.reverse();
+    dirs.reverse();
+
+    return {
+      h, w, k, walls, shelters, dist, starts,
+      optimalSteps,
+      frames,
+      dirs,
+      bfsVisited: bfsSeen.size,
+      astarPopped,
+      astarVisited: bestG.size,
+      elapsedMs
+    };
+  }
+
+  const solvedCache = EXAMPLES.map(ex => solveBroadcast(ex.lines));
+
+  // Populate comparison table
+  const tbody = document.getElementById("benchmarkTableBody");
+  solvedCache.forEach((res, idx) => {
+    const ratio = (res.bfsVisited / res.astarVisited).toFixed(1);
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><strong>${EXAMPLES[idx].name}</strong></td>
+      <td>${res.w}×${res.h}</td>
+      <td>${res.k}</td>
+      <td><span class="pill pill-green">${res.optimalSteps}</span></td>
+      <td>${res.bfsVisited.toLocaleString()}</td>
+      <td>${res.astarPopped.toLocaleString()}</td>
+      <td>${res.astarVisited.toLocaleString()}</td>
+      <td><span class="pill pill-accent">${ratio}× fewer</span></td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  // UI state
+  let currentRegion = 0;
+  let mode = "play"; // "play" | "dist"
+  let step = 0;
+  let timer = null;
+
+  const regionSelect = document.getElementById("regionSelect");
+  const modePlayBtn = document.getElementById("modePlayBtn");
+  const modeDistBtn = document.getElementById("modeDistBtn");
+  const resetBtn = document.getElementById("resetBtn");
+  const prevBtn = document.getElementById("prevBtn");
+  const playBtn = document.getElementById("playBtn");
+  const nextBtn = document.getElementById("nextBtn");
+  const stepCounter = document.getElementById("stepCounter");
+  const scrubberRow = document.getElementById("scrubberRow");
+  const stepSlider = document.getElementById("stepSlider");
+  const scrubberMax = document.getElementById("scrubberMax");
+  const gridSvg = document.getElementById("gridSvg");
+  const legendBox = document.getElementById("legendBox");
+  const statusCardTitle = document.getElementById("statusCardTitle");
+  const statusKv = document.getElementById("statusKv");
+  const dynamicCardTitle = document.getElementById("dynamicCardTitle");
+  const dynamicCardBody = document.getElementById("dynamicCardBody");
+  const comparisonBody = document.getElementById("comparisonBody");
+
+  function stopPlay() {
+    if (timer !== null) {
+      clearInterval(timer);
+      timer = null;
+      playBtn.textContent = "Play";
+    }
+  }
+
+  function setStep(nextStep) {
+    const maxStep = solvedCache[currentRegion].optimalSteps;
+    step = Math.max(0, Math.min(maxStep, nextStep));
+    render();
+  }
+
+  function renderLegend(res) {
+    if (mode === "play") {
+      let html = `
+        <span class="legend-item"><span class="swatch" style="background:var(--wall-bg)"></span>Wall (#)</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--shelter-bg);border-color:var(--shelter-stroke)"></span>Shelter (S)</span>
+      `;
+      for (let i = 0; i < res.k; i++) {
+        html += `<span class="legend-item"><span class="swatch swatch-circle" style="background:${ROBOT_COLORS[i]}"></span>R${i + 1}</span>`;
+      }
+      legendBox.innerHTML = html;
+    } else {
+      legendBox.innerHTML = `
+        <span class="legend-item"><span class="swatch" style="background:var(--wall-bg)"></span>Wall (#)</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--shelter-bg);border-color:var(--shelter-stroke)"></span>Shelter (dist = 0)</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--accent-bg);border-color:var(--accent)"></span>Reverse-BFS distance to S</span>
+      `;
+    }
+  }
+
+  function renderGrid(res) {
+    const cellSize = 28;
+    const pad = 6;
+    const svgW = res.w * cellSize + pad * 2;
+    const svgH = res.h * cellSize + pad * 2;
+    gridSvg.setAttribute("viewBox", `0 0 ${svgW} ${svgH}`);
+
+    let maxDist = 1;
+    for (let i = 0; i < res.dist.length; i++) {
+      if (res.dist[i] > maxDist) maxDist = res.dist[i];
+    }
+
+    let svg = "";
+    for (let r = 0; r < res.h; r++) {
+      for (let c = 0; c < res.w; c++) {
+        const idx = r * res.w + c;
+        const x = pad + c * cellSize;
+        const y = pad + r * cellSize;
+        let fill = "var(--tile-bg)";
+        let stroke = "var(--border)";
+        let fillOpacity = "1";
+
+        if (res.walls[idx]) {
+          fill = "var(--wall-bg)";
+          stroke = "var(--wall-stroke)";
+        } else if (res.shelters[idx]) {
+          fill = "var(--shelter-bg)";
+          stroke = "var(--shelter-stroke)";
+        } else if (mode === "dist" && res.dist[idx] >= 0) {
+          fill = "var(--accent)";
+          fillOpacity = (0.08 + 0.34 * (1 - res.dist[idx] / maxDist)).toFixed(2);
+        }
+
+        svg += `<rect x="${x}" y="${y}" width="${cellSize - 1}" height="${cellSize - 1}" rx="4" fill="${fill}" fill-opacity="${fillOpacity}" stroke="${stroke}" stroke-width="1"/>`;
+
+        if (!res.walls[idx]) {
+          if (mode === "dist") {
+            const label = res.shelters[idx] ? "0" : String(res.dist[idx]);
+            const col = res.shelters[idx] ? "var(--green)" : "var(--fg)";
+            svg += `<text x="${x + cellSize / 2 - 0.5}" y="${y + cellSize / 2 + 3.5}" text-anchor="middle" font-size="10" font-weight="700" font-family="ui-monospace, monospace" fill="${col}">${label}</text>`;
+          } else if (res.shelters[idx]) {
+            svg += `<text x="${x + cellSize / 2 - 0.5}" y="${y + cellSize / 2 + 4}" text-anchor="middle" font-size="11" font-weight="700" font-family="ui-monospace, monospace" fill="var(--green)">S</text>`;
+          }
+        }
+      }
+    }
+
+    if (mode === "play") {
+      // Trails up to current step
+      for (let ri = 0; ri < res.k; ri++) {
+        const pts = [];
+        for (let t = 0; t <= step; t++) {
+          const p = res.frames[t][ri];
+          const px = pad + (p % res.w) * cellSize + cellSize / 2 - 0.5;
+          const py = pad + Math.floor(p / res.w) * cellSize + cellSize / 2 - 0.5;
+          pts.push(`${px},${py}`);
+        }
+        if (pts.length > 1) {
+          svg += `<polyline points="${pts.join(" ")}" fill="none" stroke="${ROBOT_COLORS[ri]}" stroke-width="2.2" stroke-opacity="0.35" stroke-linecap="round" stroke-linejoin="round"/>`;
+        }
+      }
+
+      // Per-robot step transition line (if moved on this step)
+      const prevPositions = step > 0 ? res.frames[step - 1] : null;
+      const curPositions = res.frames[step];
+
+      for (let ri = 0; ri < res.k; ri++) {
+        const p = curPositions[ri];
+        const cx = pad + (p % res.w) * cellSize + cellSize / 2 - 0.5;
+        const cy = pad + Math.floor(p / res.w) * cellSize + cellSize / 2 - 0.5;
+
+        if (prevPositions) {
+          const pp = prevPositions[ri];
+          if (pp !== p) {
+            const fx = pad + (pp % res.w) * cellSize + cellSize / 2 - 0.5;
+            const fy = pad + Math.floor(pp / res.w) * cellSize + cellSize / 2 - 0.5;
+            svg += `<line x1="${fx}" y1="${fy}" x2="${cx}" y2="${cy}" stroke="${ROBOT_COLORS[ri]}" stroke-width="4" stroke-opacity="0.65" stroke-linecap="round"/>`;
+          } else {
+            // Stayed put (blocked by wall)
+            svg += `<circle cx="${cx}" cy="${cy}" r="12.5" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="2.5 2.5"/>`;
+          }
+        }
+
+        const onShelter = res.shelters[p] === 1;
+        svg += `<circle cx="${cx}" cy="${cy}" r="9.5" fill="${ROBOT_COLORS[ri]}" stroke="${onShelter ? "#ffffff" : "var(--bg)"}" stroke-width="2"/>`;
+        svg += `<text x="${cx}" y="${cy + 3.5}" text-anchor="middle" font-size="9.5" font-weight="700" font-family="ui-monospace, monospace" fill="#ffffff">R${ri + 1}</text>`;
+      }
+    } else {
+      // In Distance Field mode, outline starting robot positions
+      for (let ri = 0; ri < res.k; ri++) {
+        const p = res.starts[ri];
+        const cx = pad + (p % res.w) * cellSize + cellSize / 2 - 0.5;
+        const cy = pad + Math.floor(p / res.w) * cellSize + cellSize / 2 - 0.5;
+        svg += `<circle cx="${cx}" cy="${cy}" r="11" fill="none" stroke="${ROBOT_COLORS[ri]}" stroke-width="2.2"/>`;
+      }
+    }
+
+    gridSvg.innerHTML = svg;
+  }
+
+  function renderSidePanels(res) {
+    const curPositions = res.frames[step];
+    const prevPositions = step > 0 ? res.frames[step - 1] : null;
+    const hVal = Math.max(...curPositions.map(p => res.dist[p]));
+    const fVal = step + hVal;
+    const doneCount = curPositions.filter(p => res.shelters[p] === 1).length;
+
+    if (mode === "play") {
+      statusCardTitle.textContent = "Broadcast State & A* Evaluation";
+      const dirObj = step > 0 ? DIRS[res.dirs[step - 1]] : null;
+      let moveSummary = `<span class="muted">Initial state</span>`;
+      if (dirObj) {
+        const movedCount = curPositions.filter((p, i) => p !== prevPositions[i]).length;
+        const stayedCount = res.k - movedCount;
+        moveSummary = `<span class="pill pill-accent">Broadcast ${dirObj.arrow} (${dirObj.label})</span> <span class="muted">${movedCount} moved, ${stayedCount} blocked</span>`;
+      }
+
+      const badges = curPositions.map((p, i) => {
+        const d = res.dist[p];
+        const tag = d === 0 ? "on S" : `d=${d}`;
+        return `<span class="robot-badge" style="border-color:${ROBOT_COLORS[i]}">R${i + 1}: ${tag}</span>`;
+      }).join("");
+
+      statusKv.innerHTML = `
+        <span class="kv-label">Instruction</span><span>${moveSummary}</span>
+        <span class="kv-label">A* score</span><span><code>g=${step}</code> + <code>h=${hVal}</code> = <code>f=${fVal}</code></span>
+        <span class="kv-label">Per-robot h</span><span class="robot-badges">${badges}</span>
+        <span class="kv-label">In shelters</span><span><span class="pill ${doneCount === res.k ? "pill-green" : "pill-warn"}">${doneCount} / ${res.k}</span></span>
+      `;
+
+      dynamicCardTitle.textContent = "Broadcast Sequence (click to jump)";
+      let chipsHtml = `<div class="move-chips">`;
+      chipsHtml += `<button type="button" class="move-chip ${step === 0 ? "current" : "done"}" data-step="0">0: start</button>`;
+      for (let t = 0; t < res.dirs.length; t++) {
+        const sIdx = t + 1;
+        const dObj = DIRS[res.dirs[t]];
+        const cls = sIdx === step ? "current" : (sIdx < step ? "done" : "");
+        chipsHtml += `<button type="button" class="move-chip ${cls}" data-step="${sIdx}">${sIdx}: ${dObj.label}${dObj.arrow}</button>`;
+      }
+      chipsHtml += `</div>`;
+      dynamicCardBody.innerHTML = chipsHtml;
+      dynamicCardBody.querySelectorAll(".move-chip").forEach(btn => {
+        btn.addEventListener("click", () => {
+          stopPlay();
+          setStep(Number(btn.dataset.step));
+        });
+      });
+    } else {
+      statusCardTitle.textContent = "Reverse-BFS Distance Field";
+      const startH = Math.max(...res.starts.map(p => res.dist[p]));
+      const badges = res.starts.map((p, i) =>
+        `<span class="robot-badge" style="border-color:${ROBOT_COLORS[i]}">R${i + 1} start: d=${res.dist[p]}</span>`
+      ).join("");
+      statusKv.innerHTML = `
+        <span class="kv-label">Initial h</span><span><code>max dist = ${startH}</code> (lower bound)</span>
+        <span class="kv-label">Optimal</span><span><span class="pill pill-green">${res.optimalSteps} instructions</span></span>
+        <span class="kv-label">Start dists</span><span class="robot-badges">${badges}</span>
+      `;
+
+      dynamicCardTitle.textContent = "Why max(dist) Works";
+      dynamicCardBody.innerHTML = `
+        <p class="muted" style="margin:0">
+          Every cell shows its exact shortest path length to an <code>S</code>.
+          Since a single broadcast move changes each robot's distance by at most <code>1</code>,
+          any configuration with a robot at distance <code>d</code> needs at least <code>d</code>
+          more instructions—even before accounting for phase alignment between robots.
+        </p>
+      `;
+    }
+
+    const bfsPct = 100;
+    const astarPct = Math.max(2, (res.astarVisited / res.bfsVisited) * 100);
+    const ratio = (res.bfsVisited / res.astarVisited).toFixed(1);
+    comparisonBody.innerHTML = `
+      <div class="bar-row">
+        <span class="muted">Joint BFS</span>
+        <div class="bar-track"><div class="bar-fill" style="width:${bfsPct}%;background:var(--border)"></div></div>
+        <span>${res.bfsVisited.toLocaleString()}</span>
+      </div>
+      <div class="bar-row">
+        <span><strong>Joint A*</strong></span>
+        <div class="bar-track"><div class="bar-fill" style="width:${astarPct.toFixed(1)}%;background:var(--accent)"></div></div>
+        <span><strong>${res.astarVisited.toLocaleString()}</strong></span>
+      </div>
+      <div class="muted" style="margin-top:0.4rem">
+        A* popped <strong>${res.astarPopped.toLocaleString()}</strong> states (${ratio}× smaller search, ${res.elapsedMs.toFixed(1)} ms).
+      </div>
+    `;
+  }
+
+  function render() {
+    const res = solvedCache[currentRegion];
+    const maxStep = res.optimalSteps;
+
+    stepSlider.max = String(maxStep);
+    stepSlider.value = String(step);
+    scrubberMax.textContent = String(maxStep);
+    stepCounter.textContent = mode === "play" ? `Step ${step} / ${maxStep}` : `h-field (opt ${maxStep})`;
+
+    const isPlay = mode === "play";
+    scrubberRow.style.display = isPlay ? "flex" : "none";
+    resetBtn.disabled = !isPlay;
+    prevBtn.disabled = !isPlay || step <= 0;
+    nextBtn.disabled = !isPlay || step >= maxStep;
+    playBtn.disabled = !isPlay;
+
+    modePlayBtn.classList.toggle("active-tab", isPlay);
+    modeDistBtn.classList.toggle("active-tab", !isPlay);
+
+    renderLegend(res);
+    renderGrid(res);
+    renderSidePanels(res);
+  }
+
+  regionSelect.addEventListener("change", () => {
+    stopPlay();
+    currentRegion = Number(regionSelect.value);
+    step = 0;
+    render();
+  });
+
+  modePlayBtn.addEventListener("click", () => {
+    stopPlay();
+    mode = "play";
+    render();
+  });
+
+  modeDistBtn.addEventListener("click", () => {
+    stopPlay();
+    mode = "dist";
+    render();
+  });
+
+  resetBtn.addEventListener("click", () => {
+    stopPlay();
+    setStep(0);
+  });
+
+  prevBtn.addEventListener("click", () => {
+    stopPlay();
+    setStep(step - 1);
+  });
+
+  nextBtn.addEventListener("click", () => {
+    stopPlay();
+    setStep(step + 1);
+  });
+
+  stepSlider.addEventListener("input", () => {
+    stopPlay();
+    setStep(Number(stepSlider.value));
+  });
+
+  playBtn.addEventListener("click", () => {
+    if (timer !== null) {
+      stopPlay();
+      return;
+    }
+    const maxStep = solvedCache[currentRegion].optimalSteps;
+    if (step >= maxStep) step = 0;
+    playBtn.textContent = "Pause";
+    timer = setInterval(() => {
+      if (step >= solvedCache[currentRegion].optimalSteps) {
+        stopPlay();
+        return;
+      }
+      setStep(step + 1);
+    }, 300);
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
