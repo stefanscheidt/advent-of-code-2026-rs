@@ -8,7 +8,85 @@ use std::str::FromStr;
 
 const DAY: &str = "11";
 const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
-const INITIAL_ACC: i64 = 2026;
+const PI_ITEM_ID: i64 = 2026;
+
+/// Non-empty closed integer interval `[lo, hi]`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Interval {
+    lo: i64,
+    hi: i64,
+}
+
+impl Interval {
+    const fn new(lo: i64, hi: i64) -> Option<Self> {
+        if lo <= hi {
+            Some(Self { lo, hi })
+        } else {
+            None
+        }
+    }
+
+    const fn point(n: i64) -> Self {
+        Self { lo: n, hi: n }
+    }
+
+    const fn clamp_min(self, min: i64) -> Option<Self> {
+        let lo = if self.lo > min { self.lo } else { min };
+        Self::new(lo, self.hi)
+    }
+
+    const fn clamp_max(self, max: i64) -> Option<Self> {
+        let hi = if self.hi < max { self.hi } else { max };
+        Self::new(self.lo, hi)
+    }
+
+    /// Number of integers contained in `[lo, hi]`.
+    const fn len(self) -> u64 {
+        self.hi.abs_diff(self.lo) + 1
+    }
+}
+
+/// Sorted, disjoint, non-adjacent collection of closed integer intervals.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct IntervalSet(Vec<Interval>);
+
+impl IntervalSet {
+    fn singleton(n: i64) -> Self {
+        Self(vec![Interval::point(n)])
+    }
+
+    /// Normalizes arbitrary intervals into sorted, disjoint, non-adjacent form.
+    fn from_merged(mut intervals: Vec<Interval>) -> Self {
+        intervals.sort_unstable();
+        let mut merged: Vec<Interval> = Vec::with_capacity(intervals.len());
+        for iv in intervals {
+            if let Some(last) = merged.last_mut()
+                && iv.lo <= last.hi.saturating_add(1)
+            {
+                if iv.hi > last.hi {
+                    last.hi = iv.hi;
+                }
+            } else {
+                merged.push(iv);
+            }
+        }
+        Self(merged)
+    }
+
+    /// Computes the set of inverse-image intervals before executing `instr`.
+    fn invert_step(self, instr: Instruction) -> Self {
+        let mut next = Vec::with_capacity(self.0.len() * 2);
+        for post in self.0 {
+            instr.invert_interval(post, &mut next);
+        }
+        Self::from_merged(next)
+    }
+
+    /// Total number of integers covered by this set.
+    fn count(&self) -> u64 {
+        self.0.iter().copied().map(Interval::len).sum()
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Op {
@@ -21,6 +99,20 @@ impl Op {
         match self {
             Self::Add(x) => n + x,
             Self::SubFrom(x) => x - n,
+        }
+    }
+
+    /// Maps a post-operation interval back to its pre-operation interval.
+    const fn invert_interval(self, post: Interval) -> Interval {
+        match self {
+            Self::Add(x) => Interval {
+                lo: post.lo - x,
+                hi: post.hi - x,
+            },
+            Self::SubFrom(x) => Interval {
+                lo: x - post.hi,
+                hi: x - post.lo,
+            },
         }
     }
 }
@@ -62,6 +154,22 @@ impl Cond {
             Self::Gt(y) => n > y,
         }
     }
+
+    /// Restricts `interval` to values satisfying this condition.
+    const fn filter_true(self, interval: Interval) -> Option<Interval> {
+        match self {
+            Self::Lt(y) => interval.clamp_max(y - 1),
+            Self::Gt(y) => interval.clamp_min(y + 1),
+        }
+    }
+
+    /// Restricts `interval` to values failing this condition.
+    const fn filter_false(self, interval: Interval) -> Option<Interval> {
+        match self {
+            Self::Lt(y) => interval.clamp_min(y),
+            Self::Gt(y) => interval.clamp_max(y),
+        }
+    }
 }
 
 impl FromStr for Cond {
@@ -96,6 +204,22 @@ impl Instruction {
         match self.cond {
             Some(cond) if !cond.matches(n) => n,
             _ => self.op.apply(n),
+        }
+    }
+
+    /// Pushes all valid inverse-image intervals of `post` under this instruction into `out`.
+    fn invert_interval(self, post: Interval, out: &mut Vec<Interval>) {
+        let pre = self.op.invert_interval(post);
+        match self.cond {
+            Some(cond) => {
+                if let Some(applied) = cond.filter_true(pre) {
+                    out.push(applied);
+                }
+                if let Some(skipped) = cond.filter_false(post) {
+                    out.push(skipped);
+                }
+            }
+            None => out.push(pre),
         }
     }
 }
@@ -133,16 +257,18 @@ fn part1<R: BufRead>(reader: R) -> Result<i64> {
     let instructions = parse_program(reader)?;
     Ok(instructions
         .into_iter()
-        .fold(INITIAL_ACC, |acc, instr| instr.apply(acc)))
+        .fold(PI_ITEM_ID, |acc, instr| instr.apply(acc)))
 }
 
-// fn part2<R: BufRead>(reader: R) -> Result<usize> {
-//     // TODO: Solve Part 2 of the puzzle
-//     for line in reader.lines() {
-//         let _line = line?;
-//     }
-//     Ok(0)
-// }
+/// Counts all integer initial values that produce `PI_ITEM_ID` after executing the program.
+fn part2<R: BufRead>(reader: R) -> Result<u64> {
+    let instructions = parse_program(reader)?;
+    let inverse_image = instructions
+        .into_iter()
+        .rev()
+        .fold(IntervalSet::singleton(PI_ITEM_ID), IntervalSet::invert_step);
+    Ok(inverse_image.count())
+}
 
 fn main() -> Result<()> {
     start_day(DAY);
@@ -155,10 +281,10 @@ fn main() -> Result<()> {
     //endregion
 
     //region Part 2
-    // println!("\n=== Part 2 ===");
-    // let input_file = BufReader::new(File::open(INPUT_FILE)?);
-    // let result = time_snippet!(part2(input_file)?);
-    // println!("Result = {result}");
+    println!("\n=== Part 2 ===");
+    let input_file = BufReader::new(File::open(INPUT_FILE)?);
+    let result = time_snippet!(part2(input_file)?);
+    println!("Result = {result}");
     //endregion
 
     Ok(())
@@ -167,6 +293,7 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use adv_code_2026::with_input;
     use rstest::rstest;
 
     const TEST: &str = "\
@@ -207,26 +334,25 @@ acc = acc + -359
         Ok(())
     }
 
-    // #[test]
-    // fn test_part1_with_input() -> Result<()> {
-    //     with_input(INPUT_FILE, |reader| {
-    //         assert_eq!(0, part1(reader)?);
-    //         Ok(())
-    //     })
-    // }
+    #[test]
+    fn test_part1_with_input() -> Result<()> {
+        with_input(INPUT_FILE, |reader| {
+            assert_eq!(8_523_187, part1(reader)?);
+            Ok(())
+        })
+    }
 
-    // #[test]
-    // fn test_part2() -> Result<()> {
-    //     // TODO: Set the expected answer for the test input
-    //     assert_eq!(0, part2(TEST.as_bytes())?);
-    //     Ok(())
-    // }
+    #[test]
+    fn test_part2() -> Result<()> {
+        assert_eq!(40, part2(TEST.as_bytes())?);
+        Ok(())
+    }
 
-    // #[test]
-    // fn test_part2_with_input() -> Result<()> {
-    //     with_input(INPUT_FILE, |reader| {
-    //         assert_eq!(0, part2(reader)?);
-    //         Ok(())
-    //     })
-    // }
+    #[test]
+    fn test_part2_with_input() -> Result<()> {
+        with_input(INPUT_FILE, |reader| {
+            assert_eq!(213_349_098_628_744, part2(reader)?);
+            Ok(())
+        })
+    }
 }
