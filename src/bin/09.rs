@@ -72,7 +72,7 @@ impl Trace {
         }
     }
 
-    const fn print_time(self) -> usize {
+    const fn print_time(self) -> u64 {
         match self {
             Self::AboveBelow => 2,
             Self::RightLeft => 3,
@@ -379,20 +379,16 @@ impl Grid {
         None
     }
 
-    fn score(&self) -> usize {
-        self.cells
-            .iter()
-            .enumerate()
-            .filter_map(|(idx, &tile)| {
-                if let Tile::Trace(trace) = tile {
-                    let r = idx / self.width;
-                    let c = idx % self.width;
-                    Some(trace.print_time() * (1 + r + 1000 * c))
-                } else {
-                    None
-                }
-            })
-            .sum()
+    fn score(&self) -> Result<u64> {
+        let mut total = 0u64;
+        for (idx, &tile) in self.cells.iter().enumerate() {
+            if let Tile::Trace(trace) = tile {
+                let r = u64::try_from(idx / self.width)?;
+                let c = u64::try_from(idx % self.width)?;
+                total += trace.print_time() * (1 + r + 1000 * c);
+            }
+        }
+        Ok(total)
     }
 }
 
@@ -413,18 +409,18 @@ impl fmt::Display for Grid {
     }
 }
 
-fn part1<R: BufRead>(reader: R) -> Result<usize> {
+fn part1<R: BufRead>(reader: R) -> Result<u64> {
     let mut grid = Grid::from_reader(reader)?;
     grid.deduce()
         .map_err(|(r, c)| anyhow!("no valid trace at ({r}, {c})"))?;
-    Ok(grid.score())
+    grid.score()
 }
 
-fn part2<R: BufRead>(reader: R) -> Result<usize> {
+fn part2<R: BufRead>(reader: R) -> Result<u64> {
     let solved = Grid::from_reader(reader)?
         .solve_single_loop()
         .context("no single-loop solution found")?;
-    Ok(solved.score())
+    solved.score()
 }
 
 fn main() -> Result<()> {
@@ -522,7 +518,7 @@ LJLJL----J";
     #[case(EXAMPLE1_INPUT, 290_521)]
     #[case(EXAMPLE2_INPUT, 50_104)]
     #[case(EXAMPLE3_INPUT, 1_853_455)]
-    fn test_part1_examples(#[case] input: &str, #[case] expected: usize) -> Result<()> {
+    fn test_part1_examples(#[case] input: &str, #[case] expected: u64) -> Result<()> {
         assert_eq!(expected, part1(input.as_bytes())?);
         Ok(())
     }
@@ -571,7 +567,7 @@ LJLJL----J";
     #[case(EXAMPLE1_INPUT, 662_985)]
     #[case(EXAMPLE2_INPUT, 50_104)]
     #[case(EXAMPLE3_INPUT, 2_663_193)]
-    fn test_part2_examples(#[case] input: &str, #[case] expected: usize) -> Result<()> {
+    fn test_part2_examples(#[case] input: &str, #[case] expected: u64) -> Result<()> {
         assert_eq!(expected, part2(input.as_bytes())?);
         Ok(())
     }

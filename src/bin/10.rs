@@ -178,15 +178,15 @@ fn min_independent_steps_to_shelter(region: &Region) -> Result<usize> {
     Ok(total)
 }
 
-fn part1<R: BufRead>(reader: R) -> Result<usize> {
+fn part1<R: BufRead>(reader: R) -> Result<u64> {
     let regions = parse_regions(reader)?;
-    let mut product = 1usize;
+    let mut product = 1u64;
 
     for region in &regions {
-        let region_steps = min_independent_steps_to_shelter(region)?;
+        let region_steps = u64::try_from(min_independent_steps_to_shelter(region)?)?;
         product = product
             .checked_mul(region_steps)
-            .context("instruction product overflowed usize")?;
+            .context("instruction product overflowed u64")?;
     }
 
     Ok(product)
@@ -274,15 +274,15 @@ fn min_broadcast_steps_to_shelter(region: &Region) -> Result<usize> {
     bail!("no broadcast sequence places all robots in shelters")
 }
 
-fn part2<R: BufRead>(reader: R) -> Result<usize> {
+fn part2<R: BufRead>(reader: R) -> Result<u64> {
     let regions = parse_regions(reader)?;
-    let mut product = 1usize;
+    let mut product = 1u64;
 
     for region in &regions {
-        let region_steps = min_broadcast_steps_to_shelter(region)?;
+        let region_steps = u64::try_from(min_broadcast_steps_to_shelter(region)?)?;
         product = product
             .checked_mul(region_steps)
-            .context("instruction product overflowed usize")?;
+            .context("instruction product overflowed u64")?;
     }
 
     Ok(product)

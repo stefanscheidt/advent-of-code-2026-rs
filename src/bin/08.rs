@@ -8,12 +8,12 @@ use std::io::{BufRead, BufReader};
 const DAY: &str = "08";
 const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
 
-const PART2_OFFSET: usize = 100_000_000_000_000;
+const PART2_OFFSET: u64 = 100_000_000_000_000;
 
 #[derive(Debug, PartialEq, Eq)]
 struct Params {
     seed: String,
-    password_start: usize,
+    password_start: u64,
     password_length: usize,
 }
 
@@ -69,8 +69,8 @@ fn parse_input<R: BufRead>(reader: R) -> Result<Params> {
 
 /// Resolves the character at 0-based index `idx` by backtracking through extension steps
 /// until landing inside `seed`.
-fn letter(seed: &[char], mut idx: usize) -> Result<char> {
-    let size = seed.len();
+fn letter(seed: &[char], mut idx: u64) -> Result<char> {
+    let size = u64::try_from(seed.len())?;
     if idx >= size {
         ensure!(size >= 2, "seed must have at least 2 chars to extend");
     }
@@ -80,27 +80,24 @@ fn letter(seed: &[char], mut idx: usize) -> Result<char> {
         idx -= size;
 
         // Largest `n >= 1` with `n*(n-1)/2 <= idx`, i.e. the step that wrote index `idx`.
-        let n = (1 + 8 * idx).isqrt().div_ceil(2);
-        let block_start = n * (n - 1) / 2;
+        let n = u64::try_from((1 + 8 * u128::from(idx)).isqrt().div_ceil(2))?;
+        let block_start = u64::try_from(u128::from(n) * u128::from(n - 1) / 2)?;
 
         // Step `n` reversed `[n-1 .. 2*n-1]`, so offset `idx - block_start` maps back to `2*(n-1) - (idx - block_start)`.
         idx = 2 * (n - 1) - (idx - block_start);
     }
 
-    Ok(seed[idx])
+    Ok(seed[usize::try_from(idx)?])
 }
 
-fn password<R: BufRead>(reader: R, offset: usize) -> Result<String> {
+fn password<R: BufRead>(reader: R, offset: u64) -> Result<String> {
     let params = parse_input(reader)?;
     let seed: Vec<char> = params.seed.chars().collect();
-    let from = params
-        .password_start
+    let from = (params.password_start - 1)
         .checked_add(offset)
-        .context("password start overflow")?
-        - 1;
-    let to = from
-        .checked_add(params.password_length)
-        .context("password end overflow")?;
+        .context("password start overflow")?;
+    let len = u64::try_from(params.password_length).context("password length overflow")?;
+    let to = from.checked_add(len).context("password end overflow")?;
 
     (from..to).map(|i| letter(&seed, i)).collect()
 }
@@ -169,7 +166,7 @@ Password length: 8
     #[case(59, 'd')]
     #[case(60, 'c')]
     #[case(100_000_000_000_059, 'e')]
-    fn test_letter(#[case] idx: usize, #[case] expected: char) -> Result<()> {
+    fn test_letter(#[case] idx: u64, #[case] expected: char) -> Result<()> {
         let seed: Vec<char> = "abcde".chars().collect();
         assert_eq!(expected, letter(&seed, idx)?);
         Ok(())
