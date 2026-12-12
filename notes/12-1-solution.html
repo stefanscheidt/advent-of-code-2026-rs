@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Day 12 Part 1 — Hierarchical Graph Compression &amp; Level-by-Level Dijkstra</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --fg: #1f2328;
+      --muted: #59636e;
+      --border: #d0d7de;
+      --surface: #f6f8fa;
+      --accent: #0969da;
+      --accent-bg: #ddf4ff;
+      --green: #1a7f37;
+      --green-bg: #dafbe1;
+      --amber: #9a6700;
+      --warn-bg: #fff8c5;
+      --warn-border: #d4a72c;
+      --red: #cf222e;
+      --red-bg: #ffebe9;
+      --purple: #8250df;
+      --purple-bg: #fbefff;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1117;
+        --fg: #e6edf3;
+        --muted: #8b949e;
+        --border: #30363d;
+        --surface: #161b22;
+        --accent: #58a6ff;
+        --accent-bg: #132842;
+        --green: #3fb950;
+        --green-bg: #122d1b;
+        --amber: #d29922;
+        --warn-bg: #2b2310;
+        --warn-border: #9e6a03;
+        --red: #f85149;
+        --red-bg: #3b171b;
+        --purple: #bc8cff;
+        --purple-bg: #271b3d;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 2rem 1.25rem 4rem;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+    }
+    main {
+      max-width: 1000px;
+      margin: 0 auto;
+    }
+    h1, h2, h3 {
+      line-height: 1.25;
+      margin-top: 2rem;
+      margin-bottom: 0.75rem;
+    }
+    h1 {
+      margin-top: 0;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 1.8rem;
+    }
+    h2 {
+      padding-bottom: 0.35rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 1.35rem;
+    }
+    h3 {
+      font-size: 1.08rem;
+    }
+    p, ul, ol {
+      margin: 0.75rem 0;
+    }
+    li {
+      margin: 0.3rem 0;
+    }
+    code, pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.9em;
+    }
+    code {
+      background: var(--surface);
+      padding: 0.15em 0.35em;
+      border-radius: 4px;
+    }
+    pre {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.85rem 1rem;
+      overflow-x: auto;
+      line-height: 1.45;
+    }
+    .callout {
+      background: var(--warn-bg);
+      border-left: 4px solid var(--warn-border);
+      padding: 0.75rem 1rem;
+      border-radius: 4px;
+      margin: 1rem 0;
+    }
+    .callout-info {
+      background: var(--accent-bg);
+      border-left: 4px solid var(--accent);
+      padding: 0.75rem 1rem;
+      border-radius: 4px;
+      margin: 1rem 0;
+    }
+    .callout-good {
+      background: var(--green-bg);
+      border-left: 4px solid var(--green);
+      padding: 0.75rem 1rem;
+      border-radius: 4px;
+      margin: 1rem 0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.92rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.5rem 0.65rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface);
+    }
+    .matrix-table {
+      width: auto;
+      min-width: 320px;
+    }
+    .matrix-table th, .matrix-table td {
+      text-align: center;
+      min-width: 56px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.9rem 1rem;
+    }
+    .card h3 {
+      margin-top: 0;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88em;
+    }
+    .muted {
+      color: var(--muted);
+    }
+    .pill {
+      display: inline-block;
+      padding: 0.1em 0.45em;
+      border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-weight: 700;
+      font-size: 0.85em;
+    }
+    .pill-green { background: var(--green-bg); color: var(--green); }
+    .pill-accent { background: var(--accent-bg); color: var(--accent); }
+    .pill-warn { background: var(--warn-bg); color: var(--amber); }
+    .pill-purple { background: var(--purple-bg); color: var(--purple); }
+    .pill-red { background: var(--red-bg); color: var(--red); }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Day 12 Part 1 — Hierarchical Graph Compression &amp; Level-by-Level Dijkstra</h1>
+  <p class="muted">
+    Algorithm notes for solving the recursively expanded grid shortest-path problem without expanding the full map.
+  </p>
+
+  <h2>1. Problem Structure &amp; Scale</h2>
+  <ul>
+    <li>Each room type has a square <strong>recursive</strong> grid (<code>K &times; K</code> room names) and a square <strong>mundane</strong> grid (<code>K &times; K</code> cells of <code>#</code> and <code>.</code>).</li>
+    <li>Every mundane grid has exactly <strong>4 outer-wall doorways</strong> — one single <code>.</code> opening on each wall (<code>T</code>op, <code>B</code>ottom, <code>L</code>eft, <code>R</code>ight). In both the <code>5 &times; 5</code> example and the <code>19 &times; 19</code> puzzle input, these 4 openings sit at the exact wall midpoints: <code>(0, mid)</code>, <code>(K-1, mid)</code>, <code>(mid, 0)</code>, and <code>(mid, K-1)</code>.</li>
+    <li>Starting from room <code>'T'</code> in recursive mode, performing <strong>8 recursive expansions</strong> and then deploying every room in mundane mode yields:
+      <ul>
+        <li><code>K = 5</code> (example): <code>5<sup>9</sup> &times; 5<sup>9</sup></code> rooms &rarr; <code>5<sup>10</sup> &times; 5<sup>10</sup> = 9,765,625 &times; 9,765,625</code> cells.</li>
+        <li><code>K = 19</code> (input): <code>19<sup>9</sup> &times; 19<sup>9</sup></code> rooms &rarr; <code>19<sup>10</sup> &times; 19<sup>10</sup> &approx; 6.13 &times; 10<sup>12</sup> &times; 6.13 &times; 10<sup>12</sup></code> cells.</li>
+      </ul>
+    </li>
+    <li>Goal: minimum orthogonal steps from any <code>.</code> in the leftmost column to any <code>.</code> in the rightmost column.</li>
+  </ul>
+
+  <h2>2. Initial Naive Idea</h2>
+  <p>
+    Before jumping to hierarchical graph compression, the starting intuition was:
+  </p>
+  <ol>
+    <li>For each mundane grid and every starting cell in that grid, precompute the position of the <strong>single shortest reachable exit cell</strong> together with its path length (or <code>None</code> if there is no way out).</li>
+    <li>Use those precomputed room exits together with the recursive grids to compute the overall minimum number of steps in a <strong>DFS-style traversal</strong>.</li>
+  </ol>
+  <p>
+    That intuition already captures the right core idea — <em>precompute each mundane room once instead of traversing cell-by-cell at full scale</em> — and only needs two targeted fixes to become exact and fast.
+  </p>
+
+  <h2>3. Two Key Adjustments to the Naive Sketch</h2>
+  <div class="grid-2">
+    <div class="card">
+      <h3>Adjustment 1: Store all <code>4 &times; 4</code> doorway distances</h3>
+      <p>
+        Keeping only the <em>single</em> nearest exit from each start doorway is unsafe. In example room <code>T</code>, entering from <code>L</code> reaches <code>B</code> in 4 steps, <code>R</code> in 6, and <code>T</code> in 8 — yet the globally shortest path may require taking <code>L &rarr; R</code> (6 steps) if <code>B</code> leads into dead ends.
+      </p>
+      <p>
+        Instead, store the full <strong><code>4 &times; 4</code> pairwise distance matrix</strong> between <code>{T, B, L, R}</code> for each room. You also only need the 4 doorway cells (not every floor cell), because rooms only connect through their outer-wall doorways.
+      </p>
+    </div>
+    <div class="card">
+      <h3>Adjustment 2: Collapse by depth, not spatial DFS</h3>
+      <p>
+        A spatial DFS over the expanded grid cannot finish: even walking a single optimal path room-by-room takes &ge; <code>K<sup>9</sup></code> steps (~<code>3.2 &times; 10<sup>11</sup></code> rooms for <code>K = 19</code>).
+      </p>
+      <p>
+        Instead, summarize each room type as a <code>4 &times; 4</code> matrix <strong>level by level</strong> for <code>depth = 0..=9</code> (bottom-up DP or top-down memoized recursion on <code>(room, depth)</code>). That requires only &le; <code>|rooms| &times; 9</code> tiny graph solves.
+      </p>
+    </div>
+  </div>
+
+  <h2>4. Step 1 (Depth 0): Mundane <code>4 &times; 4</code> Matrices via BFS</h2>
+  <p>
+    For each room's mundane grid, run 4 unweighted BFS searches — one starting from each doorway <code>T</code>, <code>B</code>, <code>L</code>, <code>R</code> — to record the shortest path length to every other reachable doorway (or <code>None</code> if unreachable).
+  </p>
+
+  <div class="grid-2">
+    <div class="card">
+      <h3>Example: Room <code>"T"</code></h3>
+<pre>##.##
+##..#
+..#..
+#...#
+##.##</pre>
+      <table class="matrix-table">
+        <thead>
+          <tr><th>from \ to</th><th>T</th><th>B</th><th>L</th><th>R</th></tr>
+        </thead>
+        <tbody>
+          <tr><th>T</th><td class="muted">—</td><td>6</td><td>8</td><td>4</td></tr>
+          <tr><th>B</th><td>6</td><td class="muted">—</td><td>4</td><td>4</td></tr>
+          <tr><th>L</th><td>8</td><td>4</td><td class="muted">—</td><td>6</td></tr>
+          <tr><th>R</th><td>4</td><td>4</td><td>6</td><td class="muted">—</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h3>Example: Room <code>"t"</code></h3>
+<pre>##.##
+##..#
+..#..
+#..##
+##.##</pre>
+      <table class="matrix-table">
+        <thead>
+          <tr><th>from \ to</th><th>T</th><th>B</th><th>L</th><th>R</th></tr>
+        </thead>
+        <tbody>
+          <tr><th>T</th><td class="muted">—</td><td class="muted">None</td><td class="muted">None</td><td>4</td></tr>
+          <tr><th>B</th><td class="muted">None</td><td class="muted">—</td><td>4</td><td class="muted">None</td></tr>
+          <tr><th>L</th><td class="muted">None</td><td>4</td><td class="muted">—</td><td class="muted">None</td></tr>
+          <tr><th>R</th><td>4</td><td class="muted">None</td><td class="muted">None</td><td class="muted">—</td></tr>
+        </tbody>
+      </table>
+      <p class="muted" style="margin-bottom:0">
+        (Similarly, <code>2</code> has <code>T&harr;L = 4</code> and <code>B&harr;R = 4</code>; <code>9</code> has <code>None</code> everywhere.)
+      </p>
+    </div>
+  </div>
+
+  <h2>5. Step 2 (Depth <code>d - 1 &rarr; d</code>): Level-by-Level Compression</h2>
+  <p>
+    At depth <code>d &ge; 1</code>, a room <code>X</code> is defined by its <code>K &times; K</code> recursive grid, where each cell <code>(r, c)</code> contains a sub-room <code>Y</code> at depth <code>d - 1</code>. We build a small weighted graph with <code>4K<sup>2</sup></code> nodes <code>(r, c, side)</code>:
+  </p>
+  <ul>
+    <li><strong>Inside sub-room <code>(r, c)</code> of type <code>Y</code>:</strong> add edge <code>(r, c, s1) &rarr; (r, c, s2)</code> with weight <code>dist[d - 1][Y][s1][s2]</code> whenever it is not <code>None</code>.</li>
+    <li><strong>Between adjacent sub-rooms:</strong> add cost-<code>1</code> edges across shared walls:
+      <ul>
+        <li><code>(r, c, R) &harr; (r, c + 1, L)</code> with weight <code>1</code></li>
+        <li><code>(r, c, B) &harr; (r + 1, c, T)</code> with weight <code>1</code></li>
+      </ul>
+    </li>
+  </ul>
+
+  <p>
+    Next, identify the <code>4K</code> <strong>outer boundary ports</strong> of the <code>K &times; K</code> block — <code>(0, c, T)</code>, <code>(K-1, c, B)</code>, <code>(r, 0, L)</code>, <code>(r, K-1, R)</code> — and run <strong>Dijkstra</strong> from each boundary port to find shortest distances to all other boundary ports.
+  </p>
+
+  <div class="callout-good">
+    <strong>Structural Collapse at Every Depth:</strong> In both the <code>5 &times; 5</code> example and the <code>19 &times; 19</code> input, across all depths <code>d = 1..=9</code>, <strong>only the 4 center boundary ports</strong> — <code>(0, mid, T)</code>, <code>(K-1, mid, B)</code>, <code>(mid, 0, L)</code>, <code>(mid, K-1, R)</code> — can reach any other boundary port. Every other outer-wall opening hits a dead end. Thus every room at depth <code>d</code> compresses back into a <code>4 &times; 4</code> matrix <code>dist[d][X]</code>.
+  </div>
+
+  <h3>Concrete Trace on Example Room <code>"T"</code> at Depth 1</h3>
+  <p><code>T</code>'s recursive grid is:</p>
+<pre>9 2 t t 9
+2 9 2 9 t
+T T t 2 T
+t t t 2 9
+9 9 t 9 t</pre>
+  <p>Tracing the shortest path from center Left port <code>(2, 0, L)</code> to center Right port <code>(2, 4, R)</code> using <code>dist[0]</code>:</p>
+  <ol>
+    <li><code>(2,0)</code> is <code>T</code>: <code>L &rarr; R</code> costs <code>6</code> (total <code>6</code>), step right <code>+1</code> &rarr; <code>(2,1,L)</code> (<code>7</code>)</li>
+    <li><code>(2,1)</code> is <code>T</code>: <code>L &rarr; R</code> costs <code>6</code> (<code>13</code>), step right <code>+1</code> &rarr; <code>(2,2,L)</code> (<code>14</code>)</li>
+    <li><code>(2,2)</code> is <code>t</code>: <code>L &rarr; B</code> costs <code>4</code> (<code>18</code>), step down <code>+1</code> &rarr; <code>(3,2,T)</code> (<code>19</code>)</li>
+    <li><code>(3,2)</code> is <code>t</code>: <code>T &rarr; R</code> costs <code>4</code> (<code>23</code>), step right <code>+1</code> &rarr; <code>(3,3,L)</code> (<code>24</code>)</li>
+    <li><code>(3,3)</code> is <code>2</code>: <code>L &rarr; T</code> costs <code>4</code> (<code>28</code>), step up <code>+1</code> &rarr; <code>(2,3,B)</code> (<code>29</code>)</li>
+    <li><code>(2,3)</code> is <code>2</code>: <code>B &rarr; R</code> costs <code>4</code> (<code>33</code>), step right <code>+1</code> &rarr; <code>(2,4,L)</code> (<code>34</code>)</li>
+    <li><code>(2,4)</code> is <code>T</code>: <code>L &rarr; R</code> costs <code>6</code> (<code>40</code>) &rarr; <code>(2,4,R)</code>!</li>
+  </ol>
+
+  <h3>Depth Indexing (Watch Off-by-One)</h3>
+  <table>
+    <thead>
+      <tr><th>Depth</th><th>Meaning</th><th>Example <code>T[L &rarr; R]</code></th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>0</code></td><td>Mundane grid (<code>K &times; K</code> cells)</td><td><code>6</code></td></tr>
+      <tr><td><code>1</code></td><td><code>T</code> deployed once in recursive mode (<strong>0</strong> expansions, <code>K<sup>2</sup> &times; K<sup>2</sup></code> cells)</td><td><code>40</code></td></tr>
+      <tr><td><code>2</code></td><td>1 recursive expansion (<code>K<sup>3</sup> &times; K<sup>3</sup></code> cells)</td><td>—</td></tr>
+      <tr><td><code>9</code></td><td><strong>8</strong> recursive expansions (<code>K<sup>10</sup> &times; K<sup>10</sup></code> cells)</td><td><code>19472200</code></td></tr>
+    </tbody>
+  </table>
+
+  <p>
+    <strong>Bottom-up vs. Top-down Memoized ("DFS style"):</strong> Looping <code>for d in 1..=9</code> or calling a memoized recursive function <code>matrix(room, d)</code> that caches <code>(room, d) &rarr; Matrix4x4</code> performs the exact same work and avoids revisiting sub-problems.
+  </p>
+
+  <h2>6. How Dijkstra's Algorithm Works Here</h2>
+  <p>
+    Standard BFS only works when every edge has cost <code>1</code>. At depth <code>d &ge; 1</code>, edges have mixed non-negative weights (<code>1</code> to cross a wall vs. <code>dist[d-1]</code> values like <code>4</code>, <code>6</code>, <code>26</code>, or millions to cross a sub-room), so a 2-hop path can be cheaper than a 1-hop edge.
+  </p>
+  <p>
+    <strong>Dijkstra's algorithm</strong> replaces the FIFO queue with a <strong>min-heap</strong> ordered by total cost from <code>start</code>:
+  </p>
+  <ol>
+    <li>Initialize <code>dist[node] = INF</code> for all nodes, <code>dist[start] = 0</code>, and push <code>(0, start)</code> into the min-heap.</li>
+    <li>Pop the node <code>(d, u)</code> with smallest <code>d</code>. If <code>d &gt; dist[u]</code>, skip it (a cheaper path to <code>u</code> was already finalized).</li>
+    <li>Otherwise, <code>dist[u]</code> is final. For every edge <code>u &rarr; v</code> with weight <code>w</code>, if <code>d + w &lt; dist[v]</code>, set <code>dist[v] = d + w</code> and push <code>(d + w, v)</code>.</li>
+  </ol>
+
+<pre><code>use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
+let mut heap = BinaryHeap::new();
+heap.push(Reverse((0_u64, start)));
+
+while let Some(Reverse((d, u))) = heap.pop() {
+    if d &gt; dist[u] {
+        continue;
+    }
+    for (v, w) in neighbors(u) {
+        let nd = d + w;
+        if nd &lt; dist[v] {
+            dist[v] = nd;
+            heap.push(Reverse((nd, v)));
+        }
+    }
+}</code></pre>
+  <div class="callout">
+    <strong>Use <code>u64</code> for distances:</strong> After 8 recursive expansions on a <code>19 &times; 19</code> grid, path lengths exceed <code>2<sup>32</sup></code> and would overflow <code>u32</code> or <code>i32</code>.
+  </div>
+
+  <h2>7. Is the 4-Center-Port Property a Prerequisite?</h2>
+  <ul>
+    <li><strong>For keeping a fixed <code>4 &times; 4</code> matrix at every depth: yes.</strong> If an off-center boundary port on a depth-<code>(d-1)</code> sub-room could reach another outer wall, then at depth <code>d</code> a shortest path might cross between adjacent sub-rooms through that off-center port, and a <code>4 &times; 4</code> summary would miss it.</li>
+    <li><strong>In general:</strong> You can generalize the exact same algorithm to track <em>all active boundary ports</em> per room (any outer-wall port that can reach at least one other outer-wall port) and connect adjacent sub-rooms wherever active port offsets match along their shared wall.</li>
+    <li><strong>Why the puzzle still needs sparse active ports:</strong> In a fully arbitrary <code>K<sup>d</sup> &times; K<sup>d</sup></code> maze with no dead-end pruning, active ports on a block's perimeter would grow exponentially as <code>O(K<sup>d</sup>)</code> (<code>19<sup>8</sup> &approx; 1.7 &times; 10<sup>10</sup></code> per side), making boundary compression impossible. The puzzle is structured so off-center openings dead-end, keeping the active boundary small (in fact, just the 4 center ports at every depth).</li>
+  </ul>
+  <div class="callout-info">
+    <strong>Practical tip:</strong> When running Dijkstra from all <code>4K</code> outer boundary ports at each depth, verify/assert that only the 4 center ports reach another boundary port rather than assuming it silently.
+  </div>
+</main>
+</body>
+</html>
