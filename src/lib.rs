@@ -1,6 +1,6 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use std::fs::File;
-use std::io::BufReader;
+use std::io::{BufReader, ErrorKind};
 use std::path::Path;
 
 pub fn start_day(day: &str) {
@@ -11,15 +11,20 @@ pub fn start_day(day: &str) {
 ///
 /// # Errors
 /// Returns an error if opening `input_file` fails or if `check` returns an error.
-pub fn with_input<F>(input_file: &str, check: F) -> Result<()>
+pub fn with_input<P, F>(input_file: P, check: F) -> Result<()>
 where
+    P: AsRef<Path>,
     F: FnOnce(BufReader<File>) -> Result<()>,
 {
-    if !Path::new(input_file).exists() {
-        return Ok(());
-    }
-    let reader = BufReader::new(File::open(input_file)?);
-    check(reader)
+    let path = input_file.as_ref();
+    let file = match File::open(path) {
+        Ok(file) => file,
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(err) => {
+            return Err(err).with_context(|| format!("failed to open {}", path.display()));
+        }
+    };
+    check(BufReader::new(file))
 }
 
 #[cfg(test)]

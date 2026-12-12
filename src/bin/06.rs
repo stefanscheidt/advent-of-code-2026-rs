@@ -248,14 +248,18 @@ fn main() -> Result<()> {
 
     //region Part 1
     println!("=== Part 1 ===");
-    let input_file = BufReader::new(File::open(INPUT_FILE)?);
+    let input_file = BufReader::new(
+        File::open(INPUT_FILE).with_context(|| format!("failed to open {INPUT_FILE}"))?,
+    );
     let result = time_snippet!(part1(input_file)?);
     println!("Result = {result}");
     //endregion
 
     //region Part 2
     println!("\n=== Part 2 ===");
-    let input_file = BufReader::new(File::open(INPUT_FILE)?);
+    let input_file = BufReader::new(
+        File::open(INPUT_FILE).with_context(|| format!("failed to open {INPUT_FILE}"))?,
+    );
     let result = time_snippet!(part2(input_file)?);
     println!("Result = {result}");
     //endregion
